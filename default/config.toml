@@ -1,0 +1,35 @@
+# Config file read by quick-ai, including backend settings and session templates.
+
+[program]
+# The backend URL used by the program. Must be Chat Completions-compatible.
+backend = "https://openrouter.ai/api/v1/chat/completions"
+# The model used by the program unless --model is specified.
+model = "~deepseek/deepseek-flash-latest"
+
+# Contexts that can be appended to templates.
+[context]
+# The template can be formatted through Go's text template.
+[context.preferred_tools]
+template = """These terminal tools are available and should be preferred over \
+builtin ones: {{ join .tools ", " }}
+"""
+tools = ["bat"]
+
+# Templates (or presets) invoked through `quick-ai <template-name>`. Must be
+# put in [[templates]] with `name` and `prompt` set.
+[[templates]]
+name = "cmd"
+prompt = """\
+Generate a terminal command appropriate for the user's requirement, \
+adapted to the user's terminal environment. Do not generate any other text. \
+If the requirement is unrelated, unparsable or otherwise impossible, \
+return UNSATISFIABLE and nothing else.
+"""
+# append accepts a set of keys, including those defined in [context],
+# to append to the prompt.
+#
+# uname:* - the output of `uname` with the options provided, such as
+#   uname:a or uname:rsv. Empty if uname fails to execute.
+# env:* - the value of the environment variable. Case-insensitive.
+#   Empty if the variable is unset or fails to be read.
+append = ["uname:srm", "env:shell", "context:preferred_tools"]
