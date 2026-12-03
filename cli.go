@@ -16,23 +16,29 @@ type CommandlineArguments struct {
 	EnvFilepath    flags.Filename `short:"e" long:"env" description:"Environment file path (default: ~/.config/quick-ai/.env)"`
 	ConfigFilepath flags.Filename `long:"config" description:"Config file path (default: ~/.config/quick-ai/config.toml)"`
 	ModelName      string         `short:"m" long:"model" description:"The model to use, overriding the config"`
-	Quiet          bool           `short:"q" long:"quiet" description:"Print less information, cancels with verbose"`
-	Verbose        bool           `short:"v" long:"verbose" description:"Print more information, cancels with quiet"`
+	Quiet          bool           `short:"q" long:"quiet" description:"Print only errors; cancels all -v"`
+	Verbose        []bool         `short:"v" long:"verbose" description:"Print more information; -vv adds the final prompt, -vvv HTTP details"`
+
+	// Number of -v given (0 to maxVerbosity), zeroed by -q.
+	verbosity int
 
 	// Set when the paths above were not given on the command line, so the
 	// default files may be installed.
 	defaultConfig, defaultEnv bool
 }
 
+const maxVerbosity = 3
+
 var CLIArgs CommandlineArguments
 
 // parseCLI parses the command line into CLIArgs and returns the positional
-// arguments: the template name followed by the input words. Options must
-// precede the template name; everything after it is taken as input.
+// arguments: the template name followed by the input words. Options may
+// appear anywhere; words after `--` are never taken as options.
 func parseCLI() ([]string, error) {
-	p := flags.NewParser(&CLIArgs, flags.Default|flags.PassAfterNonOption)
+	p := flags.NewParser(&CLIArgs, flags.Default)
 	p.Usage = "[OPTIONS] TEMPLATE [INPUT...]\n\n" +
-		"Input is taken from INPUT, or from --input, plus anything piped to stdin."
+		"Input is taken from INPUT, or from --input, plus anything piped to stdin.\n" +
+		"Quote INPUT, or put it after --, if it contains words starting with a dash."
 	rest, err := p.Parse()
 	if err != nil {
 		var ferr *flags.Error
@@ -42,9 +48,11 @@ func parseCLI() ([]string, error) {
 		os.Exit(2) // go-flags has already printed the error
 	}
 
-	if CLIArgs.Verbose && CLIArgs.Quiet {
-		CLIArgs.Verbose = false
-		CLIArgs.Quiet = false
+	if n := len(CLIArgs.Verbose); n > maxVerbosity {
+		fmt.Fprintf(os.Stderr, "Error: -v can be given at most %d times, got %d\n", maxVerbosity, n)
+		os.Exit(2)
+	} else if !CLIArgs.Quiet {
+		CLIArgs.verbosity = n
 	}
 
 	if CLIArgs.EnvFilepath == "" || CLIArgs.ConfigFilepath == "" {
@@ -118,11 +126,14 @@ func stdinHasData() bool {
 	return m&os.ModeNamedPipe != 0 || m.IsRegular()
 }
 
-func infof(format string, a ...any) {
-	if CLIArgs.Verbose {
+// logf prints to stderr when at least level -v flags are in effect.
+func logf(level int, format string, a ...any) {
+	if CLIArgs.verbosity >= level {
 		fmt.Fprintf(os.Stderr, format+"\n", a...)
 	}
 }
+
+func infof(format string, a ...any) { logf(1, format, a...) }
 
 func warnf(format string, a ...any) {
 	if !CLIArgs.Quiet {

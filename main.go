@@ -83,7 +83,7 @@ func main() {
 
 	infof("Backend: %s", baseURL)
 	infof("Model: %s", model)
-	infof("System prompt:\n%s\n---", system)
+	logf(2, "--- system ---\n%s\n--- user ---\n%s\n---", system, input)
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
@@ -93,6 +93,9 @@ func main() {
 		// For local backends (Ollama, llama.cpp, ...). The SDK still only
 		// allows plain HTTP to loopback addresses.
 		opts = append(opts, option.WithUnsafeAllowHTTP())
+	}
+	if CLIArgs.verbosity >= 3 {
+		opts = append(opts, option.WithMiddleware(logHTTP))
 	}
 	client := openai.NewClient(opts...)
 
