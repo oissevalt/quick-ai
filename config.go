@@ -1,0 +1,186 @@
+package main
+
+import (
+	"fmt"
+	"os"
+	"os/exec"
+	"regexp"
+	"strings"
+	"text/template"
+
+	"github.com/BurntSushi/toml"
+)
+
+type Config struct {
+	Program struct {
+		Backend string `toml:"backend"`
+		Model   string `toml:"model"`
+		Parameters
+	} `toml:"program"`
+	// Each context is a table with a `template` string; every other key is
+	// passed to the template as data.
+	Context   map[string]map[string]any `toml:"context"`
+	Templates []Template                `toml:"templates"`
+}
+
+type Template struct {
+	Name       string     `toml:"name"`
+	Prompt     string     `toml:"prompt"`
+	Append     []string   `toml:"append"`
+	Parameters Parameters `toml:"parameters"`
+	// Regular expressions; the response fails if any of them matches.
+	FailIf []string `toml:"fail_if"`
+	// nil: warn on an empty response; true: fail; false: say nothing.
+	FailEmptyOrEOF *bool `toml:"fail_empty_or_eof"`
+}
+
+func (t *Template) failPatterns() ([]*regexp.Regexp, error) {
+	res := make([]*regexp.Regexp, len(t.FailIf))
+	for i, p := range t.FailIf {
+		re, err := regexp.Compile(p)
+		if err != nil {
+			return nil, fmt.Errorf("template %q, fail_if %q: %w", t.Name, p, err)
+		}
+		res[i] = re
+	}
+	return res, nil
+}
+
+func loadConfig(path string) (*Config, error) {
+	var c Config
+	md, err := toml.DecodeFile(path, &c)
+	if err != nil {
+		return nil, err
+	}
+	if u := md.Undecoded(); len(u) > 0 {
+		warnf("unknown keys in %s: %v", path, u)
+	}
+	return &c, nil
+}
+
+func (c *Config) findTemplate(name string) (*Template, error) {
+	names := make([]string, 0, len(c.Templates))
+	for i := range c.Templates {
+		if c.Templates[i].Name == name {
+			return &c.Templates[i], nil
+		}
+		names = append(names, c.Templates[i].Name)
+	}
+	return nil, fmt.Errorf("template %q not found (available: %s)", name, strings.Join(names, ", "))
+}
+
+// systemPrompt returns the template's prompt with all `append` entries
+// resolved and attached.
+func (c *Config) systemPrompt(t *Template) (string, error) {
+	parts := []string{strings.TrimSpace(t.Prompt)}
+	for _, entry := range t.Append {
+		kind, arg, _ := strings.Cut(entry, ":")
+		var s string
+		var err error
+		switch kind {
+		case "uname":
+			s, err = appendUname(arg)
+		case "env":
+			s = appendEnv(arg)
+		case "context":
+			s, err = c.renderContext(arg)
+		default:
+			err = fmt.Errorf("unknown kind %q", kind)
+		}
+		if err != nil {
+			return "", fmt.Errorf("template %q, append %q: %w", t.Name, entry, err)
+		}
+		if s = strings.TrimSpace(s); s == "" {
+			infof("append %q resolved to nothing, skipped", entry)
+			continue
+		}
+		parts = append(parts, s)
+	}
+	return strings.Join(parts, "\n\n"), nil
+}
+
+func appendUname(opts string) (string, error) {
+	args := []string{}
+	for _, r := range opts {
+		if !(r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z') {
+			return "", fmt.Errorf("invalid uname option %q", r)
+		}
+	}
+	cmd := "uname"
+	if opts != "" {
+		args = append(args, "-"+opts)
+		cmd += " -" + opts
+	}
+	out, err := exec.Command("uname", args...).Output()
+	if err != nil {
+		infof("%s failed: %v", cmd, err)
+		return "", nil
+	}
+	return fmt.Sprintf("Output of `%s`: %s", cmd, strings.TrimSpace(string(out))), nil
+}
+
+// appendEnv looks the variable up case-insensitively, preferring an exact
+// match, then the upper-case name.
+func appendEnv(name string) string {
+	key, val, ok := name, "", false
+	if val, ok = os.LookupEnv(name); !ok {
+		key = strings.ToUpper(name)
+		if val, ok = os.LookupEnv(key); !ok {
+			for _, kv := range os.Environ() {
+				k, v, _ := strings.Cut(kv, "=")
+				if strings.EqualFold(k, name) {
+					key, val, ok = k, v, true
+					break
+				}
+			}
+		}
+	}
+	if !ok || val == "" {
+		return ""
+	}
+	return fmt.Sprintf("Environment variable %s: %s", key, val)
+}
+
+var templateFuncs = template.FuncMap{"join": join}
+
+// join is strings.Join that also accepts the []any TOML arrays decode into.
+func join(v any, sep string) (string, error) {
+	switch v := v.(type) {
+	case []string:
+		return strings.Join(v, sep), nil
+	case []any:
+		s := make([]string, len(v))
+		for i, e := range v {
+			s[i] = fmt.Sprint(e)
+		}
+		return strings.Join(s, sep), nil
+	default:
+		return "", fmt.Errorf("join: expected an array, got %T", v)
+	}
+}
+
+func (c *Config) renderContext(name string) (string, error) {
+	ctx, ok := c.Context[name]
+	if !ok {
+		return "", fmt.Errorf("[context.%s] is not defined", name)
+	}
+	src, ok := ctx["template"].(string)
+	if !ok {
+		return "", fmt.Errorf("[context.%s] needs a `template` string", name)
+	}
+	tmpl, err := template.New(name).Funcs(templateFuncs).Option("missingkey=error").Parse(src)
+	if err != nil {
+		return "", err
+	}
+	data := make(map[string]any, len(ctx))
+	for k, v := range ctx {
+		if k != "template" {
+			data[k] = v
+		}
+	}
+	var sb strings.Builder
+	if err := tmpl.Execute(&sb, data); err != nil {
+		return "", err
+	}
+	return sb.String(), nil
+}

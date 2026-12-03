@@ -6,9 +6,31 @@ backend = "https://openrouter.ai/api/v1/chat/completions"
 # The model used by the program unless --model is specified.
 model = "~deepseek/deepseek-flash-latest"
 
+
+# Model parameters sent with every request. A template overrides any of them
+# in its `parameters`. Keys left unset (commented out) are not sent at all, so
+# the backend's own default applies. Not every model accepts every key; an
+# unsupported one may be ignored or make the request fail.
+
+temperature = 0.7 # 0 to 2
+# top_p = 1.0 # 0 to 1
+max_tokens = 4096
+# max_completion_tokens = 4096
+# reasoning_effort = "low" # none, minimal, low, medium, high, xhigh.
+# verbosity = "low" #low, medium, high
+# frequency_penalty = 0.0 # -2 to 2
+# presence_penalty = 0.0
+# seed = 42
+# stop = []
+# response_format = "text" # "text" or "json_object".
+# service_tier = "auto" # auto, default, flex, priority.
+# logit_bias = { "50256" = -100 }
+# extra = { top_k = 40, min_p = 0.05 }
+
 # Contexts that can be appended to templates.
 [context]
 # The template can be formatted through Go's text template.
+#   strings.Join is available as join.
 [context.preferred_tools]
 template = """These terminal tools are available and should be preferred over \
 builtin ones: {{ join .tools ", " }}
@@ -33,3 +55,12 @@ return UNSATISFIABLE and nothing else.
 # env:* - the value of the environment variable. Case-insensitive.
 #   Empty if the variable is unset or fails to be read.
 append = ["uname:srm", "env:shell", "context:preferred_tools"]
+# Fails if the response meets any of the conditions. Values can be regex.
+# When set, the response is printed only after it has been checked.
+# A failed response goes to stderr and quick-ai exits with status 3.
+fail_if = ["UNSATISFIABLE"]
+# fails if the response is empty, EOF or whitespace. If unset, said
+# responses will trigger a warning. Set to false to suppress everything.
+fail_empty_or_eof = true
+# Overrides for the [program] model parameters, e.g. { temperature = 0.2 }.
+parameters = { reasoning_effort = "low", max_tokens = 2048 }

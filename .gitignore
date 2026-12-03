@@ -27,3 +27,5 @@ go.work.sum
 # compiled executables
 quick-ai
 qai
+# keep the bundled template
+!default/.env
