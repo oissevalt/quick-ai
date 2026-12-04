@@ -22,10 +22,7 @@ func appendOS(key string) (string, error) {
 		return "", err
 	}
 	if key == "" {
-		name := vars["PRETTY_NAME"]
-		if name == "" {
-			name = strings.TrimSpace(vars["NAME"] + " " + vars["VERSION"])
-		}
+		name := osReleaseDisplayName(vars)
 		if name == "" {
 			return "", fmt.Errorf("%s has neither PRETTY_NAME nor NAME", path)
 		}
@@ -39,7 +36,31 @@ func appendOS(key string) (string, error) {
 	return fmt.Sprintf("Operating system %s: %s", key, val), nil
 }
 
-func readOSRelease() (string, map[string]string, error) {
+// osReleaseDisplayName gives PRETTY_NAME (or NAME) followed by the version,
+// unless the name already carries it, as in "Ubuntu 24.04.1 LTS". Rolling
+// releases without a version fall back to BUILD_ID, as in "Arch Linux rolling".
+func osReleaseDisplayName(vars map[string]string) string {
+	name := vars["PRETTY_NAME"]
+	if name == "" {
+		name = vars["NAME"]
+	}
+	if name == "" {
+		return ""
+	}
+	for _, k := range []string{"VERSION_ID", "VERSION"} {
+		if v := vars[k]; v != "" && strings.Contains(name, v) {
+			return name
+		}
+	}
+	for _, k := range []string{"VERSION", "VERSION_ID", "BUILD_ID"} {
+		if v := vars[k]; v != "" {
+			return name + " " + v
+		}
+	}
+	return name
+}
+
+func readOSRelease()(string, map[string]string, error) {
 	var errs []error
 	for _, path := range osReleasePaths {
 		f, err := os.Open(path)

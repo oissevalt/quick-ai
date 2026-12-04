@@ -69,7 +69,7 @@ unparsable or otherwise impossible, return UNSATISFIABLE and nothing else.
 #   /System/Library/CoreServices/SystemVersion.plist (os:productversion);
 #   on Windows, a value of the registry key
 #   HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion.
-#   A bare `os` gives the display name (PRETTY_NAME on Linux).
+#   A bare `os` gives the OS name followed by its version.
 #   Fails if the file or registry key cannot be read or lacks the key.
 append = ["os", "env:shell", "context:preferred_tools"]
 # Fails if the response meets any of the conditions. Values can be regex.

@@ -105,7 +105,7 @@ func (c *Config) systemPrompt(t *Template) (string, error) {
 			continue
 		}
 		if s = strings.TrimSpace(s); s == "" {
-			warnf("append %q resolved to nothing, skipped", entry)
+			infof("append %q resolved to nothing, skipped", entry)
 			continue
 		}
 		parts = append(parts, s)
