@@ -30,7 +30,7 @@ max_tokens = 4096
 # Contexts that can be appended to templates.
 [context]
 # The template can be formatted through Go's text template.
-#   strings.Join is available as join.
+#   join joins any arrays as long as the type is representable in Go.
 [context.preferred_tools]
 template = """
 {{if .tools}}These terminal tools are available and should be preferred \
@@ -48,19 +48,28 @@ adapted to the user's terminal environment. Use plain text, no Markdown. \
 Do not generate any other text. If the requirement is unrelated, \
 unparsable or otherwise impossible, return UNSATISFIABLE and nothing else.
 """
-# append accepts a set of keys, including those defined in [context],
-# to append to the prompt.
+# Accepts a set of keys, including those defined in [context],
+# to append to the prompt. An entry that fails is skipped with a warning,
+# and one that resolves to nothing is skipped silently; only an unknown
+# kind is an error.
 #
+# context:* - the rendered [context.*] table of that name.
+#   Fails if it is undefined, has no `template` or does not render.
 # uname:* - the output of `uname` with the options provided, such as
-#   uname:a or uname:rsv. Empty if uname fails to execute.
+#   uname:a or uname:rsv. Fails if uname fails to execute or an
+#   option is invalid.
 # env:* - the value of the environment variable. Case-insensitive.
 #   Empty if the variable is unset or fails to be read.
+# time:* - "Current time is: " and the local time, formatted with a Go
+#   layout, either written out (time:2006-01-02 15:04 MST) or one of
+#   Go's named layouts (time:RFC3339, time:DateTime, time:Kitchen...).
+#   Fails if the layout is missing or has no time elements.
 append = ["uname:srm", "env:shell", "context:preferred_tools"]
 # Fails if the response meets any of the conditions. Values can be regex.
 # When set, the response is printed only after it has been checked.
 # A failed response goes to stderr and quick-ai exits with status 3.
 fail_if = ["UNSATISFIABLE"]
-# fails if the response is empty, EOF or whitespace. If unset, said
+# Fails if the response is empty, EOF or whitespace. If unset, said
 # responses will trigger a warning. Set to false to suppress everything.
 fail_empty_or_eof = true
 # Overrides for the [program] model parameters, e.g. { temperature = 0.2 }.

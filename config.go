@@ -7,6 +7,7 @@ import (
 	"regexp"
 	"strings"
 	"text/template"
+	"time"
 
 	"github.com/BurntSushi/toml"
 )
@@ -82,13 +83,18 @@ func (c *Config) systemPrompt(t *Template) (string, error) {
 			s, err = appendUname(arg)
 		case "env":
 			s = appendEnv(arg)
+		case "time":
+			s, err = appendTime(arg)
 		case "context":
 			s, err = c.renderContext(arg)
 		default:
-			err = fmt.Errorf("unknown kind %q", kind)
+			return "", fmt.Errorf("template %q, append %q: unknown kind %q", t.Name, entry, kind)
 		}
+		// A failed entry is skipped with a warning rather than fatal, so a
+		// broken append never blocks the request.
 		if err != nil {
-			return "", fmt.Errorf("template %q, append %q: %w", t.Name, entry, err)
+			warnf("append %q failed, skipped: %v", entry, err)
+			continue
 		}
 		if s = strings.TrimSpace(s); s == "" {
 			infof("append %q resolved to nothing, skipped", entry)
@@ -113,10 +119,51 @@ func appendUname(opts string) (string, error) {
 	}
 	out, err := exec.Command("uname", args...).Output()
 	if err != nil {
-		infof("%s failed: %v", cmd, err)
-		return "", nil
+		return "", fmt.Errorf("%s: %w", cmd, err)
 	}
 	return fmt.Sprintf("Output of `%s`: %s", cmd, strings.TrimSpace(string(out))), nil
+}
+
+// namedTimeLayouts maps the names of Go's predefined layouts to their values,
+// so `time:RFC3339` works as well as `time:2006-01-02T15:04:05Z07:00`.
+var namedTimeLayouts = map[string]string{
+	"Layout":      time.Layout,
+	"ANSIC":       time.ANSIC,
+	"UnixDate":    time.UnixDate,
+	"RubyDate":    time.RubyDate,
+	"RFC822":      time.RFC822,
+	"RFC822Z":     time.RFC822Z,
+	"RFC850":      time.RFC850,
+	"RFC1123":     time.RFC1123,
+	"RFC1123Z":    time.RFC1123Z,
+	"RFC3339":     time.RFC3339,
+	"RFC3339Nano": time.RFC3339Nano,
+	"Kitchen":     time.Kitchen,
+	"Stamp":       time.Stamp,
+	"StampMilli":  time.StampMilli,
+	"StampMicro":  time.StampMicro,
+	"StampNano":   time.StampNano,
+	"DateTime":    time.DateTime,
+	"DateOnly":    time.DateOnly,
+	"TimeOnly":    time.TimeOnly,
+}
+
+// appendTime formats the current local time with a Go layout, either one of
+// the predefined names or a reference-time layout such as "2006-01-02 15:04".
+func appendTime(layout string) (string, error) {
+	if named, ok := namedTimeLayouts[layout]; ok {
+		layout = named
+	}
+	if layout == "" {
+		return "", fmt.Errorf("missing time layout")
+	}
+	// A layout without any reference-time element formats to itself, which
+	// is almost certainly a typo, e.g. "RFC3339" misspelled.
+	ref := time.Date(2001, 2, 3, 4, 5, 6, 0, time.FixedZone("ZZZ", 7*3600))
+	if ref.Format(layout) == layout {
+		return "", fmt.Errorf("invalid time layout %q", layout)
+	}
+	return "Current time is: " + time.Now().Format(layout), nil
 }
 
 // appendEnv looks the variable up case-insensitively, preferring an exact

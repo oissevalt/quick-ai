@@ -19,6 +19,7 @@ type CommandlineArguments struct {
 	Quiet          bool           `short:"q" long:"quiet" description:"Print only errors; cancels all -v"`
 	Verbose        []bool         `short:"v" long:"verbose" description:"Print more information; -vv adds the final prompt, -vvv HTTP details"`
 	DefaultConfig  bool           `long:"default-config" description:"Print the bundled default config.toml and exit"`
+	Version        bool           `long:"version" description:"Print the version and exit"`
 
 	// Number of -v given (0 to maxVerbosity), zeroed by -q.
 	verbosity int
@@ -29,6 +30,8 @@ type CommandlineArguments struct {
 }
 
 const maxVerbosity = 3
+
+const version = "1.0.0"
 
 var CLIArgs CommandlineArguments
 
@@ -54,6 +57,11 @@ func parseCLI() ([]string, error) {
 		os.Exit(2)
 	} else if !CLIArgs.Quiet {
 		CLIArgs.verbosity = n
+	}
+
+	if CLIArgs.Version {
+		fmt.Println("quick-ai " + version)
+		os.Exit(0)
 	}
 
 	if CLIArgs.DefaultConfig {
