@@ -64,7 +64,14 @@ unparsable or otherwise impossible, return UNSATISFIABLE and nothing else.
 #   layout, either written out (time:2006-01-02 15:04 MST) or one of
 #   Go's named layouts (time:RFC3339, time:DateTime, time:Kitchen...).
 #   Fails if the layout is missing or has no time elements.
-append = ["uname:srm", "env:shell", "context:preferred_tools"]
+# os:* - the value of a key in /etc/os-release, case-insensitive, such as
+#   os:pretty_name or os:version_id. On macOS, a string key of
+#   /System/Library/CoreServices/SystemVersion.plist (os:productversion);
+#   on Windows, a value of the registry key
+#   HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion.
+#   A bare `os` gives the display name (PRETTY_NAME on Linux).
+#   Fails if the file or registry key cannot be read or lacks the key.
+append = ["os", "env:shell", "context:preferred_tools"]
 # Fails if the response meets any of the conditions. Values can be regex.
 # When set, the response is printed only after it has been checked.
 # A failed response goes to stderr and quick-ai exits with status 3.

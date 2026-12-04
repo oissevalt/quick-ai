@@ -91,6 +91,8 @@ func (c *Config) systemPrompt(t *Template) (string, error) {
 			s = appendEnv(arg)
 		case "time":
 			s, err = appendTime(arg)
+		case "os":
+			s, err = appendOS(arg)
 		case "context":
 			s, err = c.renderContext(arg)
 		default:
@@ -103,7 +105,7 @@ func (c *Config) systemPrompt(t *Template) (string, error) {
 			continue
 		}
 		if s = strings.TrimSpace(s); s == "" {
-			infof("append %q resolved to nothing, skipped", entry)
+			warnf("append %q resolved to nothing, skipped", entry)
 			continue
 		}
 		parts = append(parts, s)

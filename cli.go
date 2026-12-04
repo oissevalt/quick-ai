@@ -93,7 +93,7 @@ func parseCLI() ([]string, error) {
 	}
 
 	if wd, err := os.Getwd(); err == nil {
-		infof("CWD: %s", wd)
+		infof("Cwd: %s", wd)
 	}
 	infof("Env: %s", CLIArgs.EnvFilepath)
 	infof("Config: %s", CLIArgs.ConfigFilepath)
