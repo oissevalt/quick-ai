@@ -1,0 +1,39 @@
+#compdef quick-ai
+
+# zsh completion for quick-ai.
+# Install: put this file (named _quick-ai) in a folder listed in $fpath,
+# before compinit runs.
+
+# Completes template names by asking quick-ai itself, so new templates
+# show up automatically. Honours --config if it appears earlier on the line.
+_quick-ai_templates() {
+  local -a cfg templates
+  local i
+  for (( i = 2; i < CURRENT; i++ )); do
+    case $words[i] in
+      --config=*) cfg=(--config ${~${words[i]#--config=}}) ;;
+      --config)   cfg=(--config ${~words[i+1]}) ;;
+    esac
+  done
+  templates=(${(s:,:)"$(_call_program templates $words[1] $cfg --list-templates 2>/dev/null)"})
+  _describe -t templates 'template' templates
+}
+
+_quick-ai() {
+  # -s: allow stacked short flags (-vv)   -S: no options after --
+  _arguments -s -S \
+    '(-i --input)'{-i+,--input=}'[read input from this file]:input file:_files' \
+    '(-e --env)'{-e+,--env=}'[environment file path]:env file:_files' \
+    '--config=[config file path]:config file:_files -g "*.toml"' \
+    '(-m --model)'{-m+,--model=}'[model to use, overriding the config]:model:' \
+    '(-q --quiet -v --verbose)'{-q,--quiet}'[print only errors]' \
+    '*'{-v,--verbose}'[print more information (repeatable)]' \
+    '(- *)--default-config[print the bundled default config.toml and exit]' \
+    '(- *)--list-templates[print the template names and exit]' \
+    '(- *)--version[print the version and exit]' \
+    '(- *)'{-h,--help}'[show the help message]' \
+    '1:template:_quick-ai_templates' \
+    '*:input: '
+}
+
+_quick-ai "$@"

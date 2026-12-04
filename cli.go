@@ -19,6 +19,7 @@ type CommandlineArguments struct {
 	Quiet          bool           `short:"q" long:"quiet" description:"Print only errors; cancels all -v"`
 	Verbose        []bool         `short:"v" long:"verbose" description:"Print more information; -vv adds the final prompt, -vvv HTTP details"`
 	DefaultConfig  bool           `long:"default-config" description:"Print the bundled default config.toml and exit"`
+	ListTemplates  bool           `long:"list-templates" description:"Print the template names in the config, separated by commas with no space, and exit"`
 	Version        bool           `long:"version" description:"Print the version and exit"`
 
 	// Number of -v given (0 to maxVerbosity), zeroed by -q.
@@ -86,7 +87,7 @@ func parseCLI() ([]string, error) {
 		}
 	}
 
-	if len(rest) == 0 {
+	if len(rest) == 0 && !CLIArgs.ListTemplates {
 		p.WriteHelp(os.Stderr)
 		os.Exit(2)
 	}

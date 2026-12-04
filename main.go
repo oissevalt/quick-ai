@@ -21,14 +21,17 @@ func main() {
 	if err != nil {
 		fatalf("%v", err)
 	}
-	name, words := args[0], args[1:]
-
 	installDefaults()
 
 	cfg, err := loadConfig(string(CLIArgs.ConfigFilepath))
 	if err != nil {
 		fatalf("loading config: %v", err)
 	}
+	if CLIArgs.ListTemplates {
+		fmt.Println(strings.Join(cfg.templateNames(), ","))
+		return
+	}
+	name, words := args[0], args[1:]
 	if err := godotenv.Load(string(CLIArgs.EnvFilepath)); err != nil {
 		if !CLIArgs.defaultEnv || !errors.Is(err, fs.ErrNotExist) {
 			fatalf("loading env file: %v", err)

@@ -59,15 +59,21 @@ func loadConfig(path string) (*Config, error) {
 	return &c, nil
 }
 
+func (c *Config) templateNames() []string {
+	names := make([]string, len(c.Templates))
+	for i := range c.Templates {
+		names[i] = c.Templates[i].Name
+	}
+	return names
+}
+
 func (c *Config) findTemplate(name string) (*Template, error) {
-	names := make([]string, 0, len(c.Templates))
 	for i := range c.Templates {
 		if c.Templates[i].Name == name {
 			return &c.Templates[i], nil
 		}
-		names = append(names, c.Templates[i].Name)
 	}
-	return nil, fmt.Errorf("template %q not found (available: %s)", name, strings.Join(names, ", "))
+	return nil, fmt.Errorf("template %q not found (available: %s)", name, strings.Join(c.templateNames(), ", "))
 }
 
 // systemPrompt returns the template's prompt with all `append` entries
