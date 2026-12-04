@@ -43,9 +43,9 @@ tools = ["bat"]
 name = "cmd"
 prompt = """\
 Generate a terminal command appropriate for the user's requirement, \
-adapted to the user's terminal environment. Do not generate any other text. \
-If the requirement is unrelated, unparsable or otherwise impossible, \
-return UNSATISFIABLE and nothing else.
+adapted to the user's terminal environment. Use plain text, no Markdown. \
+Do not generate any other text. If the requirement is unrelated, \
+unparsable or otherwise impossible, return UNSATISFIABLE and nothing else.
 """
 # append accepts a set of keys, including those defined in [context],
 # to append to the prompt.
