@@ -34,13 +34,13 @@ const maxVerbosity = 3
 
 var Args CommandlineArguments
 
-// parseCLI parses the command line into CLIArgs and returns the positional
+// parseCLI parses the command line into Args and returns the positional
 // arguments: the template name followed by the input words. Options may
 // appear anywhere; words after `--` are never taken as options.
 func parseCLI() ([]string, error) {
 	p := flags.NewParser(&Args, flags.Default)
 	p.Usage = "[OPTIONS] TEMPLATE [INPUT...]\n\n" +
-		"A lightweight terminal AI tool for quick questions. Input is taken from INPUT," +
+		"A lightweight terminal AI tool for quick questions. Input is taken from INPUT, " +
 		"or from --input, plus anything piped to stdin.\nQuote INPUT, or put it after --, " +
 		"if it contains words starting with a dash."
 	rest, err := p.Parse()

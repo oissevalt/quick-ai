@@ -35,3 +35,6 @@ qai
 
 # goreleaser output
 dist/
+
+# Claude-specific instructions (code owner's own use)
+CLAUDE.md

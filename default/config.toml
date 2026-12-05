@@ -32,7 +32,7 @@ max_tokens = 4096
 [context]
 # join joins any arrays as long as the type is representable in Go.
 [context.preferred_tools]
-template = """
+template = """\
 {{if .tools}}These terminal tools are available and should be preferred \
 over builtin ones: {{join .tools ", "}}{{end}}
 """
@@ -59,6 +59,9 @@ unparsable or otherwise impossible, return UNSATISFIABLE and nothing else.
 #   fails to render.
 # uname:* - the output of `uname` with the options provided, such as
 #   uname:a or uname:rsv. Skipped if uname fails to execute.
+#   This entry likely has no effect on Windows unless a uname executable
+#   is present in PATH (e.g. from a MSYS2-like environment). See `os:*`
+#   below for another way to append system information.
 # env:* - the value of the environment variable. Case-insensitive.
 #   Skipped if the variable is unset or fails to be read.
 # time:* - the current local time, formatted with a Go layout,
@@ -101,11 +104,11 @@ fail_empty_or_eof = true
 [[templates]]
 name = "commit"
 prompt = """\
-Generate a Git commit message based on user input, which is the result \
-of `diff` or `git diff`. The message should be compatible with `git commit` \
-with no more than 150 words. Do not include a body if the title explains \
-the diff well enough. If user message is not a valid diff output, return \
-UNSATISFIABLE and nothing else.
+Generate a Git commit message based on user input, which is typically
+the output of `diff` or `git diff`. Your response should be compatible \
+with `git commit` with no more than 150 words. Do not include a body \
+if the title explains the changes well enough. If user message is not \
+a valid diff output, return UNSATISFIABLE and nothing else.
 """
 fail_if = ["UNSATISFIABLE"]
 parameters = { max_tokens = 2048 }

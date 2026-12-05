@@ -1,7 +1,7 @@
 #compdef quick-ai
 
 # zsh completion for quick-ai.
-# Install: put this file (named _quick-ai) in a folder listed in $fpath,
+# Install: name this file _quick-ai and put it in a folder listed in $fpath,
 # before compinit runs.
 
 # Completes template names by asking quick-ai itself, so new templates
