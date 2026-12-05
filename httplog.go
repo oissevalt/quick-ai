@@ -10,18 +10,22 @@ import (
 	"slices"
 	"strings"
 	"time"
-
-	"github.com/openai/openai-go/v4/option"
 )
 
 var sensitiveHeaders = []string{
 	"Authorization", "Proxy-Authorization", "Api-Key", "X-Api-Key", "Cookie", "Set-Cookie",
 }
 
-// logHTTP is a middleware printing each request and response to stderr, with
+// loggingTransport prints each request and response to stderr, with
 // credentials redacted. Streamed response bodies are not printed; error
 // bodies are.
-func logHTTP(req *http.Request, next option.MiddlewareNext) (*http.Response, error) {
+type loggingTransport struct{ next http.RoundTripper }
+
+func (t loggingTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	return logHTTP(req, t.next.RoundTrip)
+}
+
+func logHTTP(req *http.Request, next func(*http.Request) (*http.Response, error)) (*http.Response, error) {
 	var b strings.Builder
 	fmt.Fprintf(&b, "> %s %s\n", req.Method, req.URL)
 	writeHeaders(&b, "> ", req.Header)

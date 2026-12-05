@@ -1,7 +1,8 @@
 # Config file read by quick-ai, including backend settings and session templates.
 
 [program]
-# The backend URL used by the program. Must be Chat Completions-compatible.
+# The full Chat Completions endpoint, used exactly as written; it usually
+# ends in /chat/completions. Must be https, except for localhost backends.
 backend = "https://openrouter.ai/api/v1/chat/completions"
 # The model used by the program unless --model is specified.
 model = "~deepseek/deepseek-flash-latest"

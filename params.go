@@ -1,34 +1,61 @@
 package main
 
 import (
+	"bytes"
+	"encoding/json"
 	"fmt"
 	"maps"
-
-	"github.com/openai/openai-go/v4"
-	"github.com/openai/openai-go/v4/option"
-	"github.com/openai/openai-go/v4/shared"
 )
 
 // Parameters are the model settings sent with a request. They are read from
 // [program] and overridden key by key by a template's `parameters`. A nil
 // field is left out of the request so the backend's default applies.
 type Parameters struct {
-	Temperature         *float64         `toml:"temperature"`
-	TopP                *float64         `toml:"top_p"`
-	MaxCompletionTokens *int64           `toml:"max_completion_tokens"`
-	MaxTokens           *int64           `toml:"max_tokens"`
-	ReasoningEffort     *string          `toml:"reasoning_effort"`
-	Verbosity           *string          `toml:"verbosity"`
-	FrequencyPenalty    *float64         `toml:"frequency_penalty"`
-	PresencePenalty     *float64         `toml:"presence_penalty"`
-	Seed                *int64           `toml:"seed"`
-	Stop                []string         `toml:"stop"`
-	ResponseFormat      *string          `toml:"response_format"`
-	ServiceTier         *string          `toml:"service_tier"`
-	LogitBias           map[string]int64 `toml:"logit_bias"`
+	Temperature         *float64         `toml:"temperature" json:"temperature,omitempty"`
+	TopP                *float64         `toml:"top_p" json:"top_p,omitempty"`
+	MaxCompletionTokens *int64           `toml:"max_completion_tokens" json:"max_completion_tokens,omitempty"`
+	MaxTokens           *int64           `toml:"max_tokens" json:"max_tokens,omitempty"`
+	ReasoningEffort     *string          `toml:"reasoning_effort" json:"reasoning_effort,omitempty"`
+	Verbosity           *string          `toml:"verbosity" json:"verbosity,omitempty"`
+	FrequencyPenalty    *float64         `toml:"frequency_penalty" json:"frequency_penalty,omitempty"`
+	PresencePenalty     *float64         `toml:"presence_penalty" json:"presence_penalty,omitempty"`
+	Seed                *int64           `toml:"seed" json:"seed,omitempty"`
+	Stop                []string         `toml:"stop" json:"stop,omitempty"`
+	ResponseFormat      *string          `toml:"response_format" json:"-"`
+	ServiceTier         *string          `toml:"service_tier" json:"service_tier,omitempty"`
+	LogitBias           map[string]int64 `toml:"logit_bias" json:"logit_bias,omitempty"`
 	// Extra fields merged into the request body as-is, for backend-specific
 	// options such as top_k or min_p.
-	Extra map[string]any `toml:"extra"`
+	Extra map[string]any `toml:"extra" json:"-"`
+}
+
+// requestBody builds the JSON body of a streaming Chat Completions request.
+// Extra fields may add to the body or replace parameters, but not the model,
+// messages or stream flag.
+func requestBody(model, system, input string, p Parameters) ([]byte, error) {
+	data, err := json.Marshal(p)
+	if err != nil {
+		return nil, err
+	}
+	body := map[string]any{}
+	dec := json.NewDecoder(bytes.NewReader(data))
+	dec.UseNumber() // keep large integers such as seeds exact
+	if err := dec.Decode(&body); err != nil {
+		return nil, err
+	}
+	if p.ResponseFormat != nil {
+		switch *p.ResponseFormat {
+		case "text", "json_object":
+			body["response_format"] = map[string]string{"type": *p.ResponseFormat}
+		default:
+			return nil, fmt.Errorf("response_format must be \"text\" or \"json_object\", got %q", *p.ResponseFormat)
+		}
+	}
+	maps.Copy(body, p.Extra)
+	body["model"] = model
+	body["messages"] = []chatMessage{{"system", system}, {"user", input}}
+	body["stream"] = true
+	return json.Marshal(body)
 }
 
 func pick[T any](base, over *T) *T {
@@ -69,60 +96,4 @@ func (p Parameters) merge(o Parameters) Parameters {
 		maps.Copy(r.Extra, o.Extra)
 	}
 	return r
-}
-
-// apply sets the parameters on the request and returns the request options
-// carrying the extra fields.
-func (p Parameters) apply(req *openai.ChatCompletionNewParams) ([]option.RequestOption, error) {
-	if p.Temperature != nil {
-		req.Temperature = openai.Float(*p.Temperature)
-	}
-	if p.TopP != nil {
-		req.TopP = openai.Float(*p.TopP)
-	}
-	if p.MaxCompletionTokens != nil {
-		req.MaxCompletionTokens = openai.Int(*p.MaxCompletionTokens)
-	}
-	if p.MaxTokens != nil {
-		req.MaxTokens = openai.Int(*p.MaxTokens)
-	}
-	if p.ReasoningEffort != nil {
-		req.ReasoningEffort = shared.ReasoningEffort(*p.ReasoningEffort)
-	}
-	if p.Verbosity != nil {
-		req.Verbosity = openai.ChatCompletionNewParamsVerbosity(*p.Verbosity)
-	}
-	if p.FrequencyPenalty != nil {
-		req.FrequencyPenalty = openai.Float(*p.FrequencyPenalty)
-	}
-	if p.PresencePenalty != nil {
-		req.PresencePenalty = openai.Float(*p.PresencePenalty)
-	}
-	if p.Seed != nil {
-		req.Seed = openai.Int(*p.Seed)
-	}
-	if p.Stop != nil {
-		req.Stop = openai.ChatCompletionNewParamsStopUnion{OfStringArray: p.Stop}
-	}
-	if p.ResponseFormat != nil {
-		switch *p.ResponseFormat {
-		case "text":
-			req.ResponseFormat.OfText = &shared.ResponseFormatTextParam{}
-		case "json_object":
-			req.ResponseFormat.OfJSONObject = &shared.ResponseFormatJSONObjectParam{}
-		default:
-			return nil, fmt.Errorf("response_format must be \"text\" or \"json_object\", got %q", *p.ResponseFormat)
-		}
-	}
-	if p.ServiceTier != nil {
-		req.ServiceTier = openai.ChatCompletionNewParamsServiceTier(*p.ServiceTier)
-	}
-	if p.LogitBias != nil {
-		req.LogitBias = p.LogitBias
-	}
-	var opts []option.RequestOption
-	for k, v := range p.Extra {
-		opts = append(opts, option.WithJSONSet(k, v))
-	}
-	return opts, nil
 }

@@ -10,8 +10,6 @@ import (
 	"strings"
 
 	"github.com/joho/godotenv"
-	"github.com/openai/openai-go/v4"
-	"github.com/openai/openai-go/v4/option"
 )
 
 const apiKeyVar = "QUICK_AI_API_KEY"
@@ -69,43 +67,27 @@ func main() {
 	if cfg.Program.Backend == "" {
 		fatalf("program.backend is not set in the config")
 	}
-	baseURL := strings.TrimSuffix(strings.TrimRight(cfg.Program.Backend, "/"), "/chat/completions")
-
-	req := openai.ChatCompletionNewParams{
-		Model: model,
-		Messages: []openai.ChatCompletionMessageParamUnion{
-			openai.SystemMessage(system),
-			openai.UserMessage(input),
-		},
+	client, err := newChatClient(cfg.Program.Backend, key)
+	if err != nil {
+		fatalf("%v", err)
 	}
 	params := cfg.Program.Parameters.merge(tmpl.Parameters)
-	reqOpts, err := params.apply(&req)
+	body, err := requestBody(model, system, input, params)
 	if err != nil {
 		fatalf("template %q: %v", tmpl.Name, err)
 	}
 
-	infof("Backend: %s", baseURL)
+	infof("Backend: %s", client.endpoint)
 	infof("Model: %s", model)
 	logf(2, "--- system ---\n%s\n--- user ---\n%s\n---", system, input)
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
 
-	opts := []option.RequestOption{option.WithBaseURL(baseURL), option.WithAPIKey(string(key))}
-	if strings.HasPrefix(baseURL, "http://") {
-		// For local backends (Ollama, llama.cpp, ...). The SDK still only
-		// allows plain HTTP to loopback addresses.
-		opts = append(opts, option.WithUnsafeAllowHTTP())
-	}
-	if CLIArgs.verbosity >= 3 {
-		opts = append(opts, option.WithMiddleware(logHTTP))
-	}
-	client := openai.NewClient(opts...)
-
 	// With fail_if set, hold the reply back until it has been checked, so a
 	// failed reply never reaches stdout (e.g. `quick-ai cmd ... | sh`).
 	live := len(failRes) == 0
-	reply, err := complete(ctx, &client, req, reqOpts, live)
+	reply, err := complete(ctx, client, body, live)
 	stop()
 	if err != nil {
 		fatalf("%v", err)
@@ -174,27 +156,18 @@ func installDefaults() {
 
 // complete streams the model's reply and returns it in full. With live set,
 // the reply is also written to stdout as it arrives.
-func complete(ctx context.Context, client *openai.Client, req openai.ChatCompletionNewParams, opts []option.RequestOption, live bool) (string, error) {
-	stream := client.Chat.Completions.NewStreaming(ctx, req, opts...)
-	defer stream.Close()
-
+func complete(ctx context.Context, client *chatClient, body []byte, live bool) (string, error) {
 	var sb strings.Builder
-	for stream.Next() {
-		chunk := stream.Current()
-		if len(chunk.Choices) == 0 {
-			continue
+	err := client.complete(ctx, body, func(s string) {
+		sb.WriteString(s)
+		if live {
+			os.Stdout.WriteString(s)
 		}
-		if s := chunk.Choices[0].Delta.Content; s != "" {
-			sb.WriteString(s)
-			if live {
-				os.Stdout.WriteString(s)
-			}
-		}
-	}
+	})
 	if live && sb.Len() > 0 && !strings.HasSuffix(sb.String(), "\n") {
 		os.Stdout.WriteString("\n")
 	}
-	return sb.String(), stream.Err()
+	return sb.String(), err
 }
 
 type Secret string
