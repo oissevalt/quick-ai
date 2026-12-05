@@ -94,3 +94,15 @@ to infer its meaning, return UNSATISFIABLE and nothing else.
 """
 fail_if = ["UNSATISFIABLE"]
 fail_empty_or_eof = true
+
+[[templates]]
+name = "commit"
+prompt = """\
+Generate a Git commit message based on user input, which is the result \
+of `diff` or `git diff`. The message should be compatible with `git commit` \
+with no more than 150 words. Do not include a body if the title explains \
+the diff well enough. If user message is not a valid diff output, return \
+UNSATISFIABLE and nothing else.
+"""
+fail_if = ["UNSATISFIABLE"]
+parameters = { max_tokens = 2048 }

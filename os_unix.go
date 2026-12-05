@@ -60,7 +60,7 @@ func osReleaseDisplayName(vars map[string]string) string {
 	return name
 }
 
-func readOSRelease()(string, map[string]string, error) {
+func readOSRelease() (string, map[string]string, error) {
 	var errs []error
 	for _, path := range osReleasePaths {
 		f, err := os.Open(path)
