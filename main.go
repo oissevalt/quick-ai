@@ -7,12 +7,27 @@ import (
 	"io/fs"
 	"os"
 	"os/signal"
+	"runtime/debug"
 	"strings"
 
 	"github.com/joho/godotenv"
 )
 
-const AppVersion = "1.1.1"
+// AppVersion is set by release builds with -ldflags "-X main.AppVersion=...".
+// When it is empty, appVersion falls back to the version the Go toolchain
+// stamped into the binary (the module version for go install, VCS info for
+// local builds).
+var AppVersion string
+
+func appVersion() string {
+	if AppVersion != "" {
+		return AppVersion
+	}
+	if info, ok := debug.ReadBuildInfo(); ok && info.Main.Version != "" && info.Main.Version != "(devel)" {
+		return strings.TrimPrefix(info.Main.Version, "v")
+	}
+	return "dev"
+}
 
 const apiKeyVar = "QUICK_AI_API_KEY"
 

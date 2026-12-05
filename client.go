@@ -24,7 +24,7 @@ const (
 	maxErrorBody = 64 << 10
 )
 
-var userAgent = "quick-ai/" + AppVersion
+var userAgent = "quick-ai/" + appVersion()
 
 // chatClient sends Chat Completions requests to one endpoint.
 type chatClient struct {

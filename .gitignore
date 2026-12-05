@@ -32,3 +32,6 @@ qai
 
 # go-task checksum cache
 .task/
+
+# goreleaser output
+dist/

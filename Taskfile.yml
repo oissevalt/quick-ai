@@ -16,6 +16,11 @@ tasks:
     generates:
       - quick-ai
 
+  snapshot:
+    desc: Build release archives locally into dist/ without publishing
+    cmds:
+      - goreleaser release --snapshot --clean
+
   commit:
     desc: Commit staged changes with a message drafted by quick-ai
     interactive: true

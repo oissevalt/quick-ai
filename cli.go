@@ -60,7 +60,7 @@ func parseCLI() ([]string, error) {
 	}
 
 	if Args.Version {
-		fmt.Println("quick-ai " + AppVersion)
+		fmt.Println("quick-ai " + appVersion())
 		os.Exit(0)
 	}
 
