@@ -16,6 +16,7 @@ type CommandlineArguments struct {
 	EnvFilepath    flags.Filename `short:"e" long:"env" description:"Environment file path (default: ~/.config/quick-ai/.env)"`
 	ConfigFilepath flags.Filename `long:"config" description:"Config file path (default: ~/.config/quick-ai/config.toml)"`
 	ModelName      string         `short:"m" long:"model" description:"Specify the model for this request"`
+	Parameters     []string       `short:"p" long:"parameters" description:"Override model parameters for this request in TOML. E.g. 'temperature = 0.2, max_tokens = 512'"`
 	Quiet          bool           `short:"q" long:"quiet" description:"Print only errors; cancels all -v"`
 	Verbose        []bool         `short:"v" long:"verbose" description:"Print more information; -vv adds the final prompt, -vvv HTTP details"`
 	DefaultConfig  bool           `long:"default-config" description:"Print the bundled default config.toml and exit"`

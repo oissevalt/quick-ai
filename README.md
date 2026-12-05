@@ -41,6 +41,12 @@ git diff --staged | quick-ai commit
 
 Add your own under `[[templates]]` in `config.toml`. Run `quick-ai --help` for all options.
 
+Model parameters can be changed for a single run with `-p`, written the same way as in `config.toml`. They take precedence over both `[program]` and the template:
+
+```sh
+quick-ai cmd -p 'temperature = 0.2, reasoning_effort = "high"' find files over 100MB
+```
+
 ## Shell completion
 
 `completions` contains completion files for shell environments. For zsh, copy `completions/_quick-ai-zsh` as `_quick-ai` into a folder in your `$fpath`. It completes template names from your config.

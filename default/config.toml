@@ -9,7 +9,8 @@ model = "~deepseek/deepseek-flash-latest"
 
 # Model parameters sent with every request. Check OpenAI API for fields and
 # definitions. If a parameter is unspecified, its value will be chosen by
-# the backend. Templates can override these values in `parameters` (see below).
+# the backend. Templates can override these values in `parameters` (see below),
+# and `quick-ai -p` overrides both for a single run.
 temperature = 0.7 # 0 to 2
 # top_p = 1.0 # 0 to 1
 max_tokens = 4096
@@ -87,6 +88,8 @@ fail_if = ["UNSATISFIABLE"]
 fail_empty_or_eof = true
 # Overrides for the [program] model parameters, e.g. { temperature = 0.2 }.
 parameters = { reasoning_effort = "low", max_tokens = 2048 }
+# Overrides the [program] model for this template. The --model flag overrides both.
+# model = "~deepseek/deepseek-flash-latest"
 
 [[templates]]
 name = "explain"

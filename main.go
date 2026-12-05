@@ -65,6 +65,10 @@ func main() {
 	if err != nil {
 		fatalf("%v", err)
 	}
+	cliParams, err := parseParameters(Args.Parameters)
+	if err != nil {
+		fatalf("%v", err)
+	}
 	input, err := readInput(words)
 	if err != nil {
 		fatalf("%v", err)
@@ -88,7 +92,7 @@ func main() {
 	if err != nil {
 		fatalf("%v", err)
 	}
-	params := cfg.Program.Parameters.merge(tmpl.Parameters)
+	params := cfg.Program.Parameters.merge(tmpl.Parameters).merge(cliParams)
 	body, err := requestBody(model, system, input, params)
 	if err != nil {
 		fatalf("template %q: %v", tmpl.Name, err)

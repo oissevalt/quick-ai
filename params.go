@@ -5,7 +5,54 @@ import (
 	"encoding/json"
 	"fmt"
 	"maps"
+	"regexp"
+	"strings"
+
+	"github.com/BurntSushi/toml"
 )
+
+// parseParameters decodes --parameters values. Each value is the inside of a
+// TOML inline table, such as `temperature = 0.2, extra.top_k = 40`, and later
+// values take precedence. Unknown keys are an error: unlike in the config
+// file, a typo here would otherwise go unnoticed.
+func parseParameters(values []string) (Parameters, error) {
+	var r Parameters
+	for _, v := range values {
+		var doc struct {
+			P Parameters `toml:"p"`
+		}
+		md, err := toml.Decode("p = {"+v+"}", &doc)
+		if err != nil {
+			return Parameters{}, fmt.Errorf("--parameters %q: %s", v, trimTOMLPosition(err))
+		}
+		if u := md.Undecoded(); len(u) > 0 {
+			keys := make([]string, len(u))
+			for i, k := range u {
+				keys[i] = strings.Join(k[1:], ".")
+			}
+			return Parameters{}, fmt.Errorf("--parameters %q: unknown parameter %s", v, strings.Join(keys, ", "))
+		}
+		r = r.merge(doc.P)
+	}
+	return r, nil
+}
+
+// tomlPosition matches the start of a TOML error message, whose position and
+// key refer to the `p = {...}` wrapper rather than to what the user typed.
+var tomlPosition = regexp.MustCompile(`^toml: line \d+(?: \(last key "p\.?([^"]*)"\))?: `)
+
+func trimTOMLPosition(err error) string {
+	msg := err.Error()
+	m := tomlPosition.FindStringSubmatch(msg)
+	if m == nil {
+		return msg
+	}
+	msg = msg[len(m[0]):]
+	if m[1] != "" {
+		msg = m[1] + ": " + msg
+	}
+	return msg
+}
 
 // Parameters are the model settings sent with a request. They are read from
 // [program] and overridden key by key by a template's `parameters`. A nil

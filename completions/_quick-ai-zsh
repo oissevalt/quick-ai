@@ -26,6 +26,7 @@ _quick-ai() {
     '(-e --env)'{-e+,--env=}'[environment file path]:env file:_files' \
     '--config=[config file path]:config file:_files -g "*.toml"' \
     '(-m --model)'{-m+,--model=}'[model to use, overriding the config]:model:' \
+    '*'{-p+,--parameters=}'[model parameters in TOML, overriding the config]:parameters:' \
     '(-q --quiet -v --verbose)'{-q,--quiet}'[print only errors]' \
     '*'{-v,--verbose}'[print more information (repeatable)]' \
     '(- *)--default-config[print the bundled default config.toml and exit]' \
