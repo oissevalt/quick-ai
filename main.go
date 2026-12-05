@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -78,10 +79,7 @@ func main() {
 	if key == "" {
 		fatalf("%s is not set; put it in %s or export it", apiKeyVar, Args.EnvFilepath)
 	}
-	model := Args.ModelName
-	if model == "" {
-		model = cfg.Program.Model
-	}
+	model := cmp.Or(Args.ModelName, tmpl.Model, cfg.Program.Model)
 	if model == "" {
 		fatalf("no model: set program.model in config or pass --model")
 	}

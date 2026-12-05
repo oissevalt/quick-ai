@@ -4,7 +4,7 @@
 # The full Chat Completions endpoint, used by the program exactly as written.
 # Must be https, except if domain is localhost.
 backend = "https://openrouter.ai/api/v1/chat/completions"
-# The model used by the program unless --model is specified.
+# The model used by the program unless a template or --model specifies one.
 model = "~deepseek/deepseek-flash-latest"
 
 # Model parameters sent with every request. Check OpenAI API for fields and

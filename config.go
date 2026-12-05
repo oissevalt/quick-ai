@@ -27,6 +27,7 @@ type Config struct {
 type Template struct {
 	Name       string     `toml:"name"`
 	Prompt     string     `toml:"prompt"`
+	Model      string     `toml:"model"` // overrides program.model; --model overrides both
 	Append     []string   `toml:"append"`
 	Parameters Parameters `toml:"parameters"`
 	// Regular expressions; the response fails if any of them matches.

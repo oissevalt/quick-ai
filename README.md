@@ -39,7 +39,7 @@ quick-ai explain 'tar -xzvf archive.tar.gz -C /opt'
 git diff --staged | quick-ai commit
 ```
 
-Add your own under `[[templates]]` in `config.toml`. Run `quick-ai --help` for all options.
+Add your own under `[[templates]]` in `config.toml`. A template can set its own `model`, such as a cheap one for `cmd` and a stronger one for `explain`. Run `quick-ai --help` for all options.
 
 Model parameters can be changed for a single run with `-p`, written the same way as in `config.toml`. They take precedence over both `[program]` and the template:
 
