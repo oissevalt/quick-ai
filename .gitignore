@@ -29,3 +29,6 @@ quick-ai
 qai
 # keep the bundled template
 !default/.env
+
+# go-task checksum cache
+.task/

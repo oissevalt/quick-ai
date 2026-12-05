@@ -1,0 +1,30 @@
+version: '3'
+
+tasks:
+  build:
+    desc: Build a stripped, static quick-ai binary
+    env:
+      CGO_ENABLED: '0'
+    cmds:
+      - go build -trimpath -ldflags="-s -w" .
+    sources:
+      - '**/*.go'
+      - go.mod
+      - go.sum
+      - default/**/*
+      - default/.env
+    generates:
+      - quick-ai
+
+  commit:
+    desc: Commit staged changes with a message drafted by quick-ai
+    interactive: true
+    preconditions:
+      - sh: '! git diff --staged --quiet'
+        msg: Nothing staged to commit
+    cmds:
+      - |
+        msg=$(mktemp)
+        trap 'rm -f "$msg"' EXIT
+        git diff --staged | quick-ai commit > "$msg"
+        git commit -e -F "$msg"
