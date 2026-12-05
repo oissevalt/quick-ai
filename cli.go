@@ -12,10 +12,10 @@ import (
 )
 
 type CommandlineArguments struct {
-	InputFilepath  flags.Filename `short:"i" long:"input" description:"Read input from this file instead of the positional arguments"`
+	InputFilepath  flags.Filename `short:"i" long:"input" description:"Read specified file as input"`
 	EnvFilepath    flags.Filename `short:"e" long:"env" description:"Environment file path (default: ~/.config/quick-ai/.env)"`
 	ConfigFilepath flags.Filename `long:"config" description:"Config file path (default: ~/.config/quick-ai/config.toml)"`
-	ModelName      string         `short:"m" long:"model" description:"The model to use, overriding the config"`
+	ModelName      string         `short:"m" long:"model" description:"Specify the model for this request"`
 	Quiet          bool           `short:"q" long:"quiet" description:"Print only errors; cancels all -v"`
 	Verbose        []bool         `short:"v" long:"verbose" description:"Print more information; -vv adds the final prompt, -vvv HTTP details"`
 	DefaultConfig  bool           `long:"default-config" description:"Print the bundled default config.toml and exit"`
@@ -127,7 +127,7 @@ func readInput(words []string) (string, error) {
 
 	input := strings.TrimSpace(strings.Join(parts, "\n\n"))
 	if input == "" {
-		return "", errors.New("no input: pass it as arguments, with --input, or through a pipe")
+		return "", errors.New("input is empty; see --help")
 	}
 	return input, nil
 }

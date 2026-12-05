@@ -62,7 +62,7 @@ func newChatClient(endpoint string, key Secret) (*chatClient, error) {
 		d := &net.Dialer{Timeout: 30 * time.Second, KeepAlive: 30 * time.Second, Control: requireLoopback}
 		tr.DialContext = d.DialContext
 	case u.Scheme == "http":
-		return nil, fmt.Errorf("program.backend: plain http is only allowed for localhost; use https for %s", u.Host)
+		return nil, errors.New("program.backend: plain http is only allowed for localhost")
 	default:
 		return nil, fmt.Errorf("program.backend: unsupported URL %q", endpoint)
 	}
@@ -92,7 +92,7 @@ func isLoopbackHost(host string) bool {
 	return ip != nil && ip.IsLoopback()
 }
 
-var errNotLoopback = errors.New("refusing plain-HTTP connection to a non-loopback address")
+var errNotLoopback = errors.New("refusing HTTP connection to non-loopback address")
 
 // requireLoopback runs after name resolution, on the address being dialled.
 func requireLoopback(_, address string, _ syscall.RawConn) error {
@@ -177,7 +177,7 @@ func (c *chatClient) send(ctx context.Context, body []byte) (*http.Response, err
 			defer resp.Body.Close()
 			err := responseError(resp)
 			if resp.StatusCode == http.StatusNotFound && c.unusualPath {
-				err = fmt.Errorf("%w\nprogram.backend is used as-is; it usually ends in /chat/completions", err)
+				err = fmt.Errorf("%w\ncheck program.backend", err)
 			}
 			return nil, err
 		}

@@ -62,10 +62,10 @@ func main() {
 		model = cfg.Program.Model
 	}
 	if model == "" {
-		fatalf("no model: set program.model in the config or pass --model")
+		fatalf("no model: set program.model in config or pass --model")
 	}
 	if cfg.Program.Backend == "" {
-		fatalf("program.backend is not set in the config")
+		fatalf("program.backend is not set in config")
 	}
 	client, err := newChatClient(cfg.Program.Backend, key)
 	if err != nil {

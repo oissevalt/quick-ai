@@ -1,18 +1,15 @@
 # Config file read by quick-ai, including backend settings and session templates.
 
 [program]
-# The full Chat Completions endpoint, used exactly as written; it usually
-# ends in /chat/completions. Must be https, except for localhost backends.
+# The full Chat Completions endpoint, used by the program exactly as written.
+# Must be https, except if domain is localhost.
 backend = "https://openrouter.ai/api/v1/chat/completions"
 # The model used by the program unless --model is specified.
 model = "~deepseek/deepseek-flash-latest"
 
-
-# Model parameters sent with every request. A template overrides any of them
-# in its `parameters`. Keys left unset (commented out) are not sent at all, so
-# the backend's own default applies. Not every model accepts every key; an
-# unsupported one may be ignored or make the request fail.
-
+# Model parameters sent with every request. Check OpenAI API for fields and
+# definitions. If a parameter is unspecified, its value will be chosen by
+# the backend. Templates can override these values in `parameters` (see below).
 temperature = 0.7 # 0 to 2
 # top_p = 1.0 # 0 to 1
 max_tokens = 4096
@@ -28,10 +25,12 @@ max_tokens = 4096
 # logit_bias = { "50256" = -100 }
 # extra = { top_k = 40, min_p = 0.05 }
 
-# Contexts that can be appended to templates.
+# Contexts that can be appended to templates through the `append` field.
+# A context must have a `template` field, which observes the syntax of
+# Go's text/template, as well as any data fields it can refer to.
+# If a template fails to parse, it will be skipped with a warning.
 [context]
-# The template can be formatted through Go's text template.
-#   join joins any arrays as long as the type is representable in Go.
+# join joins any arrays as long as the type is representable in Go.
 [context.preferred_tools]
 template = """
 {{if .tools}}These terminal tools are available and should be preferred \
@@ -39,8 +38,9 @@ over builtin ones: {{join .tools ", "}}{{end}}
 """
 tools = []
 
-# Templates (or presets) invoked through `quick-ai <template-name>`. Must be
-# put in [[templates]] with `name` and `prompt` set.
+# Pre-defined tools invoked through `quick-ai <template-name>`.
+# `templates` is an array of objects. Each template must have `name`
+# and `prompt`. See below for supported fields.
 [[templates]]
 name = "cmd"
 prompt = """\
@@ -49,32 +49,34 @@ adapted to the user's terminal environment. Use plain text, no Markdown. \
 Do not generate any other text. If the requirement is unrelated, \
 unparsable or otherwise impossible, return UNSATISFIABLE and nothing else.
 """
-# Accepts a set of keys, including those defined in [context],
-# to append to the prompt. An entry that fails is skipped with a warning,
-# and one that resolves to nothing is skipped silently; only an unknown
-# kind is an error.
+# Accepts a set of entries to append to the prompt. An entry that
+# fails is skipped with a warning, and one that resolves to nothing
+# is skipped silently. An unknown key results in an error and
+# terminates the program.
 #
 # context:* - the rendered [context.*] table of that name.
-#   Fails if it is undefined, has no `template` or does not render.
+#   Skipped if the context is undefined, has no `template` or
+#   fails to render.
 # uname:* - the output of `uname` with the options provided, such as
-#   uname:a or uname:rsv. Fails if uname fails to execute or an
-#   option is invalid.
+#   uname:a or uname:rsv. Skipped if uname fails to execute.
 # env:* - the value of the environment variable. Case-insensitive.
-#   Empty if the variable is unset or fails to be read.
-# time:* - "Current time is: " and the local time, formatted with a Go
-#   layout, either written out (time:2006-01-02 15:04 MST) or one of
-#   Go's named layouts (time:RFC3339, time:DateTime, time:Kitchen...).
-#   Fails if the layout is missing or has no time elements.
-# os:* - the value of a key in /etc/os-release, case-insensitive, such as
-#   os:pretty_name or os:version_id. On macOS, a string key of
-#   /System/Library/CoreServices/SystemVersion.plist (os:productversion);
-#   on Windows, a value of the registry key
-#   HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion.
+#   Skipped if the variable is unset or fails to be read.
+# time:* - the current local time, formatted with a Go layout,
+#   either written out (time:2006-01-02 15:04 MST) or one of Go's named
+#   layouts (time:RFC3339, time:DateTime, time:Kitchen...). Fails if
+#   the layout is missing or has no time elements.
+# os:* - an OS information.
+#   - On Linux, the value of a key in /etc/os-release, case-insensitive, such as
+#   os:pretty_name or os:version_id.
+#   - On macOS, a string key of /System/Library/CoreServices/SystemVersion.plist
+#       (such as os:productversion).
+#   - On Windows, the value of a registry key in
+#       HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion (accounts for
+#       the quirk where Windows 11 shows as "Windows 10").
 #   A bare `os` gives the OS name followed by its version.
-#   Fails if the file or registry key cannot be read or lacks the key.
+#   Skipped if the file or registry key cannot be read or lacks the key.
 append = ["os", "env:shell", "context:preferred_tools"]
 # Fails if the response meets any of the conditions. Values can be regex.
-# When set, the response is printed only after it has been checked.
 # A failed response goes to stderr and quick-ai exits with status 3.
 fail_if = ["UNSATISFIABLE"]
 # Fails if the response is empty, EOF or whitespace. If unset, said
