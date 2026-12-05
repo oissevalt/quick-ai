@@ -24,7 +24,7 @@ const (
 	maxErrorBody = 64 << 10
 )
 
-var userAgent = "quick-ai/" + version
+var userAgent = "quick-ai/" + AppVersion
 
 // chatClient sends Chat Completions requests to one endpoint.
 type chatClient struct {
@@ -68,7 +68,7 @@ func newChatClient(endpoint string, key Secret) (*chatClient, error) {
 	}
 
 	var rt http.RoundTripper = tr
-	if CLIArgs.verbosity >= 3 {
+	if Args.verbosity >= 3 {
 		rt = loggingTransport{rt}
 	}
 	return &chatClient{

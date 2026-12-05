@@ -12,6 +12,8 @@ import (
 	"github.com/joho/godotenv"
 )
 
+const AppVersion = "1.1.1"
+
 const apiKeyVar = "QUICK_AI_API_KEY"
 
 func main() {
@@ -21,17 +23,17 @@ func main() {
 	}
 	installDefaults()
 
-	cfg, err := loadConfig(string(CLIArgs.ConfigFilepath))
+	cfg, err := loadConfig(string(Args.ConfigFilepath))
 	if err != nil {
 		fatalf("loading config: %v", err)
 	}
-	if CLIArgs.ListTemplates {
+	if Args.ListTemplates {
 		fmt.Println(strings.Join(cfg.templateNames(), ","))
 		return
 	}
 	name, words := args[0], args[1:]
-	if err := godotenv.Load(string(CLIArgs.EnvFilepath)); err != nil {
-		if !CLIArgs.defaultEnv || !errors.Is(err, fs.ErrNotExist) {
+	if err := godotenv.Load(string(Args.EnvFilepath)); err != nil {
+		if !Args.defaultEnv || !errors.Is(err, fs.ErrNotExist) {
 			fatalf("loading env file: %v", err)
 		}
 	}
@@ -55,9 +57,9 @@ func main() {
 
 	key := Secret(os.Getenv(apiKeyVar))
 	if key == "" {
-		fatalf("%s is not set; put it in %s or export it", apiKeyVar, CLIArgs.EnvFilepath)
+		fatalf("%s is not set; put it in %s or export it", apiKeyVar, Args.EnvFilepath)
 	}
-	model := CLIArgs.ModelName
+	model := Args.ModelName
 	if model == "" {
 		model = cfg.Program.Model
 	}
@@ -117,7 +119,7 @@ const exitFailed = 3
 
 func failResponse(reply, format string, a ...any) {
 	fmt.Fprintf(os.Stderr, "Failed: "+format+"\n", a...)
-	if s := strings.TrimSpace(reply); s != "" && !CLIArgs.Quiet {
+	if s := strings.TrimSpace(reply); s != "" && !Args.Quiet {
 		fmt.Fprintln(os.Stderr, s)
 	}
 	os.Exit(exitFailed)
@@ -139,8 +141,8 @@ func installDefaults() {
 		data []byte
 		perm fs.FileMode
 	}{
-		{CLIArgs.defaultConfig, string(CLIArgs.ConfigFilepath), defaultConfig, 0o644},
-		{CLIArgs.defaultEnv, string(CLIArgs.EnvFilepath), defaultEnv, 0o600},
+		{Args.defaultConfig, string(Args.ConfigFilepath), defaultConfig, 0o644},
+		{Args.defaultEnv, string(Args.EnvFilepath), defaultEnv, 0o600},
 	} {
 		if !f.use {
 			continue
@@ -148,7 +150,7 @@ func installDefaults() {
 		created, err := installDefault(f.path, f.data, f.perm)
 		if err != nil {
 			warnf("could not create %s: %v", f.path, err)
-		} else if created && !CLIArgs.Quiet {
+		} else if created && !Args.Quiet {
 			os.Stderr.WriteString("Created " + f.path + "\n")
 		}
 	}

@@ -32,18 +32,17 @@ type CommandlineArguments struct {
 
 const maxVerbosity = 3
 
-const version = "1.1.1"
-
-var CLIArgs CommandlineArguments
+var Args CommandlineArguments
 
 // parseCLI parses the command line into CLIArgs and returns the positional
 // arguments: the template name followed by the input words. Options may
 // appear anywhere; words after `--` are never taken as options.
 func parseCLI() ([]string, error) {
-	p := flags.NewParser(&CLIArgs, flags.Default)
+	p := flags.NewParser(&Args, flags.Default)
 	p.Usage = "[OPTIONS] TEMPLATE [INPUT...]\n\n" +
-		"Input is taken from INPUT, or from --input, plus anything piped to stdin.\n" +
-		"Quote INPUT, or put it after --, if it contains words starting with a dash."
+		"A lightweight terminal AI tool for quick questions. Input is taken from INPUT," +
+		"or from --input, plus anything piped to stdin.\nQuote INPUT, or put it after --, " +
+		"if it contains words starting with a dash."
 	rest, err := p.Parse()
 	if err != nil {
 		var ferr *flags.Error
@@ -53,41 +52,41 @@ func parseCLI() ([]string, error) {
 		os.Exit(2) // go-flags has already printed the error
 	}
 
-	if n := len(CLIArgs.Verbose); n > maxVerbosity {
+	if n := len(Args.Verbose); n > maxVerbosity {
 		fmt.Fprintf(os.Stderr, "Error: -v can be given at most %d times, got %d\n", maxVerbosity, n)
 		os.Exit(2)
-	} else if !CLIArgs.Quiet {
-		CLIArgs.verbosity = n
+	} else if !Args.Quiet {
+		Args.verbosity = n
 	}
 
-	if CLIArgs.Version {
-		fmt.Println("quick-ai " + version)
+	if Args.Version {
+		fmt.Println("quick-ai " + AppVersion)
 		os.Exit(0)
 	}
 
-	if CLIArgs.DefaultConfig {
+	if Args.DefaultConfig {
 		if _, err := os.Stdout.Write(defaultConfig); err != nil {
 			fatalf("%v", err)
 		}
 		os.Exit(0)
 	}
 
-	if CLIArgs.EnvFilepath == "" || CLIArgs.ConfigFilepath == "" {
+	if Args.EnvFilepath == "" || Args.ConfigFilepath == "" {
 		dir, err := configDir()
 		if err != nil {
 			return nil, fmt.Errorf("could not determine config dir (is HOME set?): %w", err)
 		}
-		if CLIArgs.EnvFilepath == "" {
-			CLIArgs.EnvFilepath = flags.Filename(filepath.Join(dir, ".env"))
-			CLIArgs.defaultEnv = true
+		if Args.EnvFilepath == "" {
+			Args.EnvFilepath = flags.Filename(filepath.Join(dir, ".env"))
+			Args.defaultEnv = true
 		}
-		if CLIArgs.ConfigFilepath == "" {
-			CLIArgs.ConfigFilepath = flags.Filename(filepath.Join(dir, "config.toml"))
-			CLIArgs.defaultConfig = true
+		if Args.ConfigFilepath == "" {
+			Args.ConfigFilepath = flags.Filename(filepath.Join(dir, "config.toml"))
+			Args.defaultConfig = true
 		}
 	}
 
-	if len(rest) == 0 && !CLIArgs.ListTemplates {
+	if len(rest) == 0 && !Args.ListTemplates {
 		p.WriteHelp(os.Stderr)
 		os.Exit(2)
 	}
@@ -95,8 +94,8 @@ func parseCLI() ([]string, error) {
 	if wd, err := os.Getwd(); err == nil {
 		infof("Cwd: %s", wd)
 	}
-	infof("Env: %s", CLIArgs.EnvFilepath)
-	infof("Config: %s", CLIArgs.ConfigFilepath)
+	infof("Env: %s", Args.EnvFilepath)
+	infof("Config: %s", Args.ConfigFilepath)
 	return rest, nil
 }
 
@@ -104,11 +103,11 @@ func parseCLI() ([]string, error) {
 // file, followed by whatever is piped or redirected into stdin.
 func readInput(words []string) (string, error) {
 	var parts []string
-	if CLIArgs.InputFilepath != "" {
+	if Args.InputFilepath != "" {
 		if len(words) > 0 {
 			return "", errors.New("positional input cannot be combined with --input")
 		}
-		b, err := os.ReadFile(string(CLIArgs.InputFilepath))
+		b, err := os.ReadFile(string(Args.InputFilepath))
 		if err != nil {
 			return "", err
 		}
@@ -145,7 +144,7 @@ func stdinHasData() bool {
 
 // logf prints to stderr when at least level -v flags are in effect.
 func logf(level int, format string, a ...any) {
-	if CLIArgs.verbosity >= level {
+	if Args.verbosity >= level {
 		fmt.Fprintf(os.Stderr, format+"\n", a...)
 	}
 }
@@ -153,7 +152,7 @@ func logf(level int, format string, a ...any) {
 func infof(format string, a ...any) { logf(1, format, a...) }
 
 func warnf(format string, a ...any) {
-	if !CLIArgs.Quiet {
+	if !Args.Quiet {
 		fmt.Fprintf(os.Stderr, "Warning: "+format+"\n", a...)
 	}
 }
