@@ -35,7 +35,7 @@ max_tokens = 4096
 [context.preferred_tools]
 template = """\
 {{if .tools}}These terminal tools are available and should be preferred \
-over builtin ones: {{join .tools ", "}}{{end}}
+over system defaults: {{join .tools ", "}}{{end}}
 """
 tools = []
 
@@ -46,8 +46,8 @@ tools = []
 name = "cmd"
 prompt = """\
 Generate a terminal command appropriate for the user's requirement, \
-adapted to the user's terminal environment. Use plain text, no Markdown. \
-Do not generate any other text. If the requirement is unrelated, \
+adapted to the provided terminal environment. Use plain text, no Markdown. \
+Do not generate any other text. If the user prompt is unrelated, \
 unparsable or otherwise impossible, return UNSATISFIABLE and nothing else.
 """
 # Accepts a set of entries to append to the prompt. An entry that
@@ -94,12 +94,12 @@ parameters = { reasoning_effort = "low", max_tokens = 2048 }
 [[templates]]
 name = "explain"
 prompt = """\
-Explain the purpose of the terminal command provided by the user, \
-preferably in one paragraph but can be lengthened if the command is \
-complex. Add a warning, as a standalone paragraph, if you suspect \
-the command to be risky or exploitative. Use plain text, no Markdown. \
-If the user prompt is not a valid command or context is not enough \
-to infer its meaning, return UNSATISFIABLE and nothing else.
+Explain tthe terminal command provided by the user, preferably in \
+one paragraph, but can be longer if the command is complex. Add \
+a warning as a standalone paragraph if you suspect the command \
+to be risky or exploitative. Use plain text, no Markdown. \
+If the user prompt is unrelated, not a valid command, or context \
+is not enough to infer its meaning, return UNSATISFIABLE and nothing else.
 """
 fail_if = ["UNSATISFIABLE"]
 fail_empty_or_eof = true
@@ -107,11 +107,12 @@ fail_empty_or_eof = true
 [[templates]]
 name = "commit"
 prompt = """\
-Generate a Git commit message based on user input, which is typically
+Generate a Git commit message based on user input, which is typically \
 the output of `diff` or `git diff`. Your response should be compatible \
 with `git commit` with no more than 150 words. Do not include a body \
 if the title explains the changes well enough. If user message is not \
 a valid diff output, return UNSATISFIABLE and nothing else.
 """
 fail_if = ["UNSATISFIABLE"]
+fail_empty_or_eof = true
 parameters = { max_tokens = 2048 }
