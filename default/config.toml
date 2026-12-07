@@ -1,3 +1,5 @@
+#:schema ./config.schema.json
+
 # Config file read by quick-ai, including backend settings and session templates.
 
 [program]

@@ -1,0 +1,281 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "quick-ai config",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "program": {
+      "type": "object",
+      "description": "Backend settings and default model parameters.",
+      "additionalProperties": false,
+      "required": [
+        "backend",
+        "model"
+      ],
+      "properties": {
+        "backend": {
+          "type": "string",
+          "pattern": "^(https://|http://localhost(:[0-9]+)?(/|$))",
+          "description": "Full Chat Completions endpoint. Must be https unless the host is localhost."
+        },
+        "model": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Default model unless a template or --model sets one."
+        },
+        "temperature": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 2,
+          "description": "Sampling temperature, 0 to 2."
+        },
+        "top_p": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "Nucleus sampling, 0 to 1."
+        },
+        "max_tokens": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "max_completion_tokens": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "reasoning_effort": {
+          "enum": [
+            "none",
+            "minimal",
+            "low",
+            "medium",
+            "high",
+            "xhigh"
+          ]
+        },
+        "verbosity": {
+          "enum": [
+            "low",
+            "medium",
+            "high"
+          ]
+        },
+        "frequency_penalty": {
+          "type": "number",
+          "minimum": -2,
+          "maximum": 2
+        },
+        "presence_penalty": {
+          "type": "number",
+          "minimum": -2,
+          "maximum": 2
+        },
+        "seed": {
+          "type": "integer"
+        },
+        "stop": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Stop sequences."
+        },
+        "response_format": {
+          "enum": [
+            "text",
+            "json_object"
+          ]
+        },
+        "service_tier": {
+          "enum": [
+            "auto",
+            "default",
+            "flex",
+            "priority"
+          ]
+        },
+        "logit_bias": {
+          "type": "object",
+          "propertyNames": {
+            "pattern": "^[0-9]+$"
+          },
+          "additionalProperties": {
+            "type": "number",
+            "minimum": -100,
+            "maximum": 100
+          },
+          "description": "Token ID (as a string key) to bias, -100 to 100."
+        },
+        "extra": {
+          "type": "object",
+          "description": "Backend-specific fields sent as-is, e.g. { top_k = 40 }."
+        }
+      }
+    },
+    "context": {
+      "type": "object",
+      "description": "Named contexts that templates can pull in with append = [\"context:<name>\"].",
+      "additionalProperties": {
+        "$ref": "#/definitions/context"
+      }
+    },
+    "templates": {
+      "type": "array",
+      "description": "Tools invoked as `quick-ai <name>`.",
+      "items": {
+        "$ref": "#/definitions/template"
+      }
+    }
+  },
+  "definitions": {
+    "parameters": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "temperature": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 2,
+          "description": "Sampling temperature, 0 to 2."
+        },
+        "top_p": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "Nucleus sampling, 0 to 1."
+        },
+        "max_tokens": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "max_completion_tokens": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "reasoning_effort": {
+          "enum": [
+            "none",
+            "minimal",
+            "low",
+            "medium",
+            "high",
+            "xhigh"
+          ]
+        },
+        "verbosity": {
+          "enum": [
+            "low",
+            "medium",
+            "high"
+          ]
+        },
+        "frequency_penalty": {
+          "type": "number",
+          "minimum": -2,
+          "maximum": 2
+        },
+        "presence_penalty": {
+          "type": "number",
+          "minimum": -2,
+          "maximum": 2
+        },
+        "seed": {
+          "type": "integer"
+        },
+        "stop": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Stop sequences."
+        },
+        "response_format": {
+          "enum": [
+            "text",
+            "json_object"
+          ]
+        },
+        "service_tier": {
+          "enum": [
+            "auto",
+            "default",
+            "flex",
+            "priority"
+          ]
+        },
+        "logit_bias": {
+          "type": "object",
+          "propertyNames": {
+            "pattern": "^[0-9]+$"
+          },
+          "additionalProperties": {
+            "type": "number",
+            "minimum": -100,
+            "maximum": 100
+          },
+          "description": "Token ID (as a string key) to bias, -100 to 100."
+        },
+        "extra": {
+          "type": "object",
+          "description": "Backend-specific fields sent as-is, e.g. { top_k = 40 }."
+        }
+      }
+    },
+    "context": {
+      "type": "object",
+      "required": [
+        "template"
+      ],
+      "properties": {
+        "template": {
+          "type": "string",
+          "description": "Go text/template. Other keys in this table are its data fields."
+        }
+      }
+    },
+    "template": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "prompt"
+      ],
+      "properties": {
+        "name": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]+$",
+          "description": "Subcommand name."
+        },
+        "prompt": {
+          "type": "string",
+          "minLength": 1
+        },
+        "append": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^(os|os:.+|context:.+|uname:[A-Za-z]+|env:.+|time:.+)$",
+            "description": "os, os:<key>, context:<name>, uname:<opts>, env:<var>, time:<layout>"
+          }
+        },
+        "fail_if": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Fail if the response matches any of these (regex)."
+        },
+        "fail_empty_or_eof": {
+          "type": "boolean"
+        },
+        "parameters": {
+          "$ref": "#/definitions/parameters"
+        },
+        "model": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    }
+  }
+}

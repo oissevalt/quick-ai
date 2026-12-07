@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"runtime/debug"
 	"strings"
 
@@ -150,7 +151,8 @@ func writeReply(s string) {
 }
 
 // installDefaults releases the bundled config and env files to the default
-// locations when they are missing. Explicitly given paths are left alone.
+// locations when they are missing, and keeps the config schema beside them up
+// to date. Explicitly given paths are left alone.
 func installDefaults() {
 	for _, f := range []struct {
 		use  bool
@@ -169,6 +171,15 @@ func installDefaults() {
 			warnf("could not create %s: %v", f.path, err)
 		} else if created && !Args.Quiet {
 			os.Stderr.WriteString("Created " + f.path + "\n")
+		}
+	}
+
+	// The schema follows the installed version, so it is refreshed on every
+	// upgrade rather than only created once.
+	if Args.defaultConfig {
+		path := filepath.Join(filepath.Dir(string(Args.ConfigFilepath)), configSchemaName)
+		if err := syncFile(path, configSchema, 0o644); err != nil {
+			infof("could not update %s: %v", path, err)
 		}
 	}
 }

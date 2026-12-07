@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	_ "embed"
 	"errors"
 	"io/fs"
@@ -13,6 +14,12 @@ var defaultConfig []byte
 
 //go:embed default/.env
 var defaultEnv []byte
+
+//go:embed default/config.schema.json
+var configSchema []byte
+
+// configSchemaName is the file the bundled config's #:schema line points to.
+const configSchemaName = "config.schema.json"
 
 // configDir returns $XDG_CONFIG_HOME/quick-ai, falling back to
 // ~/.config/quick-ai.
@@ -47,4 +54,17 @@ func installDefault(path string, data []byte, perm fs.FileMode) (bool, error) {
 		return false, err
 	}
 	return true, f.Close()
+}
+
+// syncFile writes data to path unless the file there already holds exactly
+// data. Unlike installDefault it replaces outdated content, so it is only for
+// files the user is not meant to edit.
+func syncFile(path string, data []byte, perm fs.FileMode) error {
+	if old, err := os.ReadFile(path); err == nil && bytes.Equal(old, data) {
+		return nil
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return err
+	}
+	return os.WriteFile(path, data, perm)
 }
