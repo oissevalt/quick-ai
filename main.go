@@ -9,7 +9,9 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"regexp"
 	"runtime/debug"
+	"slices"
 	"strings"
 
 	"github.com/joho/godotenv"
@@ -67,6 +69,10 @@ func main() {
 	if err != nil {
 		fatalf("%v", err)
 	}
+	expectRes, err := tmpl.expectPatterns()
+	if err != nil {
+		fatalf("%v", err)
+	}
 	cliParams, err := parseParameters(Args.Parameters)
 	if err != nil {
 		fatalf("%v", err)
@@ -104,9 +110,9 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
 
-	// With fail_if set, hold the reply back until it has been checked, so a
-	// failed reply never reaches stdout (e.g. `quick-ai cmd ... | sh`).
-	live := len(failRes) == 0
+	// With fail_if or expect set, hold the reply back until it has been
+	// checked, so a failed reply never reaches stdout (e.g. `quick-ai cmd ... | sh`).
+	live := len(failRes) == 0 && len(expectRes) == 0
 	reply, err := complete(ctx, client, body, live)
 	stop()
 	if err != nil {
@@ -125,6 +131,11 @@ func main() {
 		if re.MatchString(reply) {
 			failResponse(reply, "response matched fail_if %q", tmpl.FailIf[i])
 		}
+	}
+	if len(expectRes) > 0 && !slices.ContainsFunc(expectRes, func(re *regexp.Regexp) bool {
+		return re.MatchString(reply)
+	}) {
+		failResponse(reply, "response didn't match anything in expect")
 	}
 	if !live {
 		writeReply(reply)

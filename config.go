@@ -32,16 +32,27 @@ type Template struct {
 	Parameters Parameters `toml:"parameters"`
 	// Regular expressions; the response fails if any of them matches.
 	FailIf []string `toml:"fail_if"`
+	// Regular expressions; the response fails unless at least one of them
+	// matches. Empty means no requirement.
+	Expect []string `toml:"expect"`
 	// nil: warn on an empty response; true: fail; false: say nothing.
 	FailEmptyOrEOF *bool `toml:"fail_empty_or_eof"`
 }
 
 func (t *Template) failPatterns() ([]*regexp.Regexp, error) {
-	res := make([]*regexp.Regexp, len(t.FailIf))
-	for i, p := range t.FailIf {
+	return t.compilePatterns("fail_if", t.FailIf)
+}
+
+func (t *Template) expectPatterns() ([]*regexp.Regexp, error) {
+	return t.compilePatterns("expect", t.Expect)
+}
+
+func (t *Template) compilePatterns(key string, patterns []string) ([]*regexp.Regexp, error) {
+	res := make([]*regexp.Regexp, len(patterns))
+	for i, p := range patterns {
 		re, err := regexp.Compile(p)
 		if err != nil {
-			return nil, fmt.Errorf("template %q, fail_if %q: %w", t.Name, p, err)
+			return nil, fmt.Errorf("template %q, %s %q: %w", t.Name, key, p, err)
 		}
 		res[i] = re
 	}

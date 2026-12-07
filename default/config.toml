@@ -85,6 +85,9 @@ append = ["os", "env:shell", "context:preferred_tools"]
 # Fails if the response meets any of the conditions. Values can be regex.
 # A failed response goes to stderr and quick-ai exits with status 3.
 fail_if = ["UNSATISFIABLE"]
+# Fails unless the response matches at least one of these regexes. Can be
+# combined with fail_if; omit it or leave it empty to accept anything.
+expect = []
 # Fails if the response is empty, EOF or whitespace. If unset, said
 # responses will trigger a warning. Set to false to suppress everything.
 fail_empty_or_eof = true

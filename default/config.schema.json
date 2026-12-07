@@ -265,6 +265,13 @@
           },
           "description": "Fail if the response matches any of these (regex)."
         },
+        "expect": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Fail unless the response matches at least one of these (regex). Empty accepts anything."
+        },
         "fail_empty_or_eof": {
           "type": "boolean"
         },
