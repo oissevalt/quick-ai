@@ -47,7 +47,7 @@ func main() {
 		fatalf("loading config: %v", err)
 	}
 	if Args.ListTemplates {
-		fmt.Println(strings.Join(cfg.templateNames(), ","))
+		fmt.Println(strings.Join(cfg.templateCalls(), ","))
 		return
 	}
 	name, words := args[0], args[1:]

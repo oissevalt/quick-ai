@@ -246,6 +246,14 @@
           "pattern": "^[A-Za-z0-9_-]+$",
           "description": "Subcommand name."
         },
+        "aliases": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]+$"
+          },
+          "description": "Other names for this template. They can't clash with another template's name or aliases."
+        },
         "prompt": {
           "type": "string",
           "minLength": 1

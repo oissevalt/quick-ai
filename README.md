@@ -33,7 +33,7 @@ quick-ai [OPTIONS] TEMPLATE [INPUT...]
 
 Run `quick-ai --help` for all options. Input can be from the arguments, from `--input FILE`, or from anything piped to stdin.
 
-Add your own templates under `[[templates]]` in `config.toml`.
+Add your own templates under `[[templates]]` in `config.toml`. See comments for template structure.
 
 Model parameters can be changed for a single run with `-p`, written the same way as in `config.toml`. They take precedence over both `[program]` and the template:
 

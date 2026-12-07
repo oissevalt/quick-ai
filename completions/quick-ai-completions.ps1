@@ -25,7 +25,7 @@ Register-ArgumentCompleter -Native -CommandName quick-ai, quick-ai.exe -ScriptBl
         '-vv'              = 'Also print the final prompt'
         '-vvv'             = 'Also print HTTP details'
         '--default-config' = 'Print the bundled default config.toml and exit'
-        '--list-templates' = 'Print the template names in the config and exit'
+        '--list-templates' = 'Print the template names and aliases in the config and exit'
         '--version'        = 'Print the version and exit'
         '--help'           = 'Show the help message'
     }

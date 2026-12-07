@@ -30,7 +30,7 @@ _quick-ai() {
     '(-q --quiet -v --verbose)'{-q,--quiet}'[print only errors]' \
     '*'{-v,--verbose}'[print more information (repeatable)]' \
     '(- *)--default-config[print the bundled default config.toml and exit]' \
-    '(- *)--list-templates[print the template names and exit]' \
+    '(- *)--list-templates[print the template names and aliases and exit]' \
     '(- *)--version[print the version and exit]' \
     '(- *)'{-h,--help}'[show the help message]' \
     '1:template:_quick-ai_templates' \

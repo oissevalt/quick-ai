@@ -45,7 +45,10 @@ tools = []
 # `templates` is an array of objects. Each template must have `name`
 # and `prompt`. See below for supported fields.
 [[templates]]
-name = "cmd"
+name = "command"
+# Other names the template can be called by.
+# They can't clash with another template's name or aliases.
+aliases = ["cmd"]
 prompt = """\
 Generate a terminal command appropriate for the user's requirement, \
 adapted to the provided terminal environment. Use plain text, no Markdown. \

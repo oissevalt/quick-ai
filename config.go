@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"regexp"
+	"slices"
 	"strings"
 	"text/template"
 	"time"
@@ -26,6 +27,7 @@ type Config struct {
 
 type Template struct {
 	Name       string     `toml:"name"`
+	Aliases    []string   `toml:"aliases"` // other names the template answers to
 	Prompt     string     `toml:"prompt"`
 	Model      string     `toml:"model"` // overrides program.model; --model overrides both
 	Append     []string   `toml:"append"`
@@ -68,7 +70,41 @@ func loadConfig(path string) (*Config, error) {
 	if u := md.Undecoded(); len(u) > 0 {
 		warnf("unknown keys in %s: %v", path, u)
 	}
+	if err := c.checkTemplateNames(); err != nil {
+		return nil, err
+	}
 	return &c, nil
+}
+
+// calls returns every name the template can be invoked by: its name, then
+// its aliases, without repeats.
+func (t *Template) calls() []string {
+	calls := []string{t.Name}
+	for _, a := range t.Aliases {
+		if !slices.Contains(calls, a) {
+			calls = append(calls, a)
+		}
+	}
+	return calls
+}
+
+// checkTemplateNames makes sure no two templates share a name or alias. A
+// template repeating its own name among its aliases is fine.
+func (c *Config) checkTemplateNames() error {
+	owner := map[string]string{}
+	for i := range c.Templates {
+		t := &c.Templates[i]
+		for _, n := range t.calls() {
+			if other, ok := owner[n]; ok {
+				if other == t.Name {
+					return fmt.Errorf("there are more than one template named %q", n)
+				}
+				return fmt.Errorf("templates %q and %q both answer to %q", other, t.Name, n)
+			}
+			owner[n] = t.Name
+		}
+	}
+	return nil
 }
 
 func (c *Config) templateNames() []string {
@@ -79,9 +115,18 @@ func (c *Config) templateNames() []string {
 	return names
 }
 
+// templateCalls lists every name and alias, for completions.
+func (c *Config) templateCalls() []string {
+	var calls []string
+	for i := range c.Templates {
+		calls = append(calls, c.Templates[i].calls()...)
+	}
+	return calls
+}
+
 func (c *Config) findTemplate(name string) (*Template, error) {
 	for i := range c.Templates {
-		if c.Templates[i].Name == name {
+		if slices.Contains(c.Templates[i].calls(), name) {
 			return &c.Templates[i], nil
 		}
 	}
