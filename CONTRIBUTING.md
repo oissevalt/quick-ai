@@ -14,13 +14,13 @@ Contributors cannot directly push to `main`. To contribute, open a Pull Request.
 
 ## Project structure
 
-`default` contains template files to be released to `~/.config/quick-ai` at startup. These are embedded in the binary. If you make changes to them, make sure they are typical so most users don't need heavy modifications to make things work.
+`default` contains template files released to `~/.config/quick-ai` at startup. These are embedded in the binary. If you make changes to them, make sure they are typical so most users don't need heavy modifications to make things work.
 
-`default/config.schema.json` is the schema file for `config.toml`. TOML doesn't have an official schema language but many TOML editors and language servers (like Even Better TOML and taplo) follow JSON schemas. Unlike the other files, it is rewritten on every run whenever the installed copy differs, so users always get the schema of the version they're running. When you add, remove or change a config option, update the schema in the same PR: it rejects unknown keys, so a missing option shows up as an error in users' editors.
+`default/config.schema.json` is the schema file for `config.toml`. TOML doesn't have an official schema language but many TOML editors and language servers (like Even Better TOML and taplo) follow JSON schemas. Unlike the other files, it is rewritten on every run whenever the installed copy differs, so users always get the schema of the version they're running. When you change or add new config options, make sure to edit the schema file too.
 
-`completions` contains completion files for shell environments.
+`completions` contains tab completion files for shells.
 
-`os_unix.go`, `os_darwin.go` and `os_windows.go` implement the `os` append entry for each platform. When making changes to these files, make sure to test them on that exact platform.
+`os_unix.go`, `os_darwin.go` and `os_windows.go` implement the `os` append entry for each platform. When making changes to these files, make sure to test them on those exact platforms.
 
 ## Building
 
