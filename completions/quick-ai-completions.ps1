@@ -7,6 +7,13 @@ Register-ArgumentCompleter -Native -CommandName quick-ai, quick-ai.exe -ScriptBl
     $valueOpts = '-i', '--input', '-e', '--env', '--config', '-m', '--model', '-p', '--parameters'
     $fileOpts  = '-i', '--input', '-e', '--env', '--config'
 
+    # On Windows, go-flags also takes CMD-style options: /help, /?, /input:FILE
+    $winStyle = $env:OS -eq 'Windows_NT'
+    if ($winStyle) {
+        $valueOpts += $valueOpts -replace '^--?', '/'
+        $fileOpts  += $fileOpts -replace '^--?', '/'
+    }
+
     $options = [ordered]@{
         '--input'          = 'Read specified file as input'
         '--env'            = 'Environment file path'
@@ -22,6 +29,12 @@ Register-ArgumentCompleter -Native -CommandName quick-ai, quick-ai.exe -ScriptBl
         '--version'        = 'Print the version and exit'
         '--help'           = 'Show the help message'
     }
+
+    $slashOptions = [ordered]@{}
+    foreach ($o in $options.GetEnumerator()) {
+        if ($o.Key -like '--*') { $slashOptions['/' + $o.Key.Substring(2)] = $o.Value }
+    }
+    $slashOptions['/?'] = $options['--help']
 
     function New-Result($text, $tip, $type = 'ParameterValue') {
         [System.Management.Automation.CompletionResult]::new($text, $text, $type, $tip)
@@ -47,8 +60,9 @@ Register-ArgumentCompleter -Native -CommandName quick-ai, quick-ai.exe -ScriptBl
         if (-not $afterDashDash) {
             if ($t -eq '--') { $afterDashDash = $true; continue }
             if ($t -like '--config=*') { $configPath = $t.Substring(9); continue }
+            if ($winStyle -and $t -like '/config:*') { $configPath = $t.Substring(8); continue }
             if ($valueOpts -contains $t) { $expectValue = $t; continue }
-            if ($t -like '-*') { continue }
+            if ($t -like '-*' -or ($winStyle -and $t -like '/*')) { continue }
         }
         $positional++
     }
@@ -62,14 +76,16 @@ Register-ArgumentCompleter -Native -CommandName quick-ai, quick-ai.exe -ScriptBl
     }
 
     if (-not $afterDashDash) {
-        # 2. Attached form:  --input=<TAB>
-        if ($wordToComplete -like '--*=*') {
-            $name, $value = $wordToComplete -split '=', 2
+        # 2. Attached form:  --input=<TAB>  or  /input:<TAB>
+        $sep = if ($wordToComplete -like '--*=*') { '=' }
+               elseif ($winStyle -and $wordToComplete -like '/*:*') { ':' }
+        if ($sep) {
+            $name, $value = $wordToComplete -split $sep, 2
             if ($fileOpts -contains $name) {
                 return [System.Management.Automation.CompletionCompleters]::CompleteFilename($value) |
                     ForEach-Object {
                         [System.Management.Automation.CompletionResult]::new(
-                            "$name=$($_.CompletionText)", $_.ListItemText, $_.ResultType, $_.ToolTip)
+                            "$name$sep$($_.CompletionText)", $_.ListItemText, $_.ResultType, $_.ToolTip)
                     }
             }
             return
@@ -79,6 +95,13 @@ Register-ArgumentCompleter -Native -CommandName quick-ai, quick-ai.exe -ScriptBl
         if ($wordToComplete -like '-*') {
             return $options.GetEnumerator() |
                 Where-Object { $_.Key -like "$wordToComplete*" } |
+                ForEach-Object { New-Result $_.Key $_.Value 'ParameterName' }
+        }
+
+        # 3b. CMD-style options:  /<TAB>  (StartsWith, since ? is a wildcard for -like)
+        if ($winStyle -and $wordToComplete -like '/*') {
+            return $slashOptions.GetEnumerator() |
+                Where-Object { $_.Key.StartsWith($wordToComplete, 'OrdinalIgnoreCase') } |
                 ForEach-Object { New-Result $_.Key $_.Value 'ParameterName' }
         }
     }
