@@ -38,3 +38,7 @@ dist/
 
 # Claude-specific instructions (code owner's own use)
 CLAUDE.md
+
+# quality tool output (crapper, dryer, mutator)
+.metrics/
+target/
