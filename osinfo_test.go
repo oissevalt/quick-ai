@@ -10,6 +10,7 @@ import (
 )
 
 const osRelease = `# comment
+#COMMENTED=out
 NAME="Ubuntu"
 VERSION="24.04.1 LTS (Noble Numbat)"
 ID=ubuntu
@@ -189,6 +190,7 @@ func TestWindowsDisplayName(t *testing.T) {
 		{map[string]string{"ProductName": "Windows 10 Pro", "CurrentBuildNumber": "22631", "DisplayVersion": "23H2"}, "Windows 11 Pro 23H2 (build 22631)"},
 		{map[string]string{"ProductName": "Windows 10 Pro", "CurrentBuildNumber": "19045", "DisplayVersion": "", "ReleaseId": "2009"}, "Windows 10 Pro 2009 (build 19045)"},
 		{map[string]string{"ProductName": "Windows 10 Home", "CurrentBuildNumber": "21999"}, "Windows 10 Home (build 21999)"},
+		{map[string]string{"ProductName": "Windows 10 Home", "CurrentBuildNumber": "22000"}, "Windows 11 Home (build 22000)"},
 		{map[string]string{"ProductName": "Windows Server"}, "Windows Server"},
 	} {
 		got, err := windowsDisplayName(fakeRegistry(tc.values))

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -177,8 +178,20 @@ func TestAppendUname(t *testing.T) {
 	if _, err := appendUname("s;rm"); errText(err) != `invalid uname option ';'` {
 		t.Errorf("injection: %v", err)
 	}
-	if _, err := appendUname("Q"); !strings.HasPrefix(errText(err), "uname -Q: ") {
-		t.Errorf("bad option: %v", err)
+	if got, err := appendUname("a"); err != nil || !strings.HasPrefix(got, "Output of `uname -a`: ") {
+		t.Errorf("-a: %q, %v", got, err)
+	}
+	// Letters at either end of each range reach uname, which rejects them;
+	// the characters just outside are refused before running anything.
+	for _, opt := range []string{"z", "A", "Z"} {
+		if _, err := appendUname(opt); !strings.HasPrefix(errText(err), "uname -"+opt+": ") {
+			t.Errorf("-%s: %v", opt, err)
+		}
+	}
+	for _, opt := range []string{"`", "{", "@", "["} {
+		if _, err := appendUname(opt); errText(err) != fmt.Sprintf("invalid uname option %q", []rune(opt)[0]) {
+			t.Errorf("%s: %v", opt, err)
+		}
 	}
 }
 

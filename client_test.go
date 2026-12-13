@@ -20,6 +20,7 @@ func TestNewChatClientChecksTheBackend(t *testing.T) {
 		"http://127.0.0.1:8080/v1/chat/completions":   "",
 		"http://[::1]:8080/v1/chat/completions":       "",
 		"http://example.com/v1/chat/completions":      "program.backend: plain http is only allowed for localhost",
+		"http://10.0.0.1/v1/chat/completions":         "program.backend: plain http is only allowed for localhost",
 		"https://user:pw@example.com/":                "program.backend must not contain credentials",
 		"ftp://example.com/":                          `program.backend: unsupported URL "ftp://example.com/"`,
 		"https:///nohost":                             `program.backend: unsupported URL "https:///nohost"`,
@@ -190,6 +191,13 @@ func TestSendDoesNotRetryClientErrors(t *testing.T) {
 	}
 }
 
+func TestSendTreatsOnly2xxAsSuccess(t *testing.T) {
+	c, n := backend(t, status(300, map[string]string{"Location": "https://elsewhere/"}, ""))
+	if _, err := collect(t, c); errText(err) != "backend returned 300 Multiple Choices: redirect to https://elsewhere/ not followed; check program.backend" || n.Load() != 1 {
+		t.Errorf("got %v after %d requests", err, n.Load())
+	}
+}
+
 func TestSendHintsAtTheBackendPathOn404(t *testing.T) {
 	c, _ := backend(t, status(404, nil, ""))
 	if _, err := collect(t, c); errText(err) != "backend returned 404 Not Found" {
@@ -272,6 +280,8 @@ func TestRetryDelay(t *testing.T) {
 		{resp("Retry-After-Ms", "250.5"), 250500 * time.Microsecond},
 		{resp("Retry-After-Ms", "90000", "Retry-After", "2"), 2 * time.Second},
 		{resp("Retry-After", "60"), time.Minute},
+		{resp("Retry-After", "0"), 0},
+		{resp("Retry-After-Ms", "0"), 0},
 		{resp("Retry-After", time.Now().Add(-time.Hour).UTC().Format(http.TimeFormat)), -1},
 		{resp("Retry-After", "61"), -1},
 		{resp("Retry-After", "soon"), -1},
@@ -307,6 +317,7 @@ func TestAPIErrorMessage(t *testing.T) {
 		`{"message":"m","code":"invalid"}`: "m (code invalid)",
 		`{"code":5}`:                       `{"code":5}`,
 		`42`:                               `42`,
+		`5`:                                `5`,
 	} {
 		if got := apiErrorMessage([]byte(raw)); got != want {
 			t.Errorf("%s: got %q, want %q", raw, got, want)
@@ -331,6 +342,9 @@ func TestResponseError(t *testing.T) {
 		{resp(500, "  oops \n"), "backend returned Internal Server Error: oops"},
 		{resp(500, ""), "backend returned Internal Server Error"},
 		{resp(500, long), "backend returned Internal Server Error: " + long[:300] + "…"},
+		{resp(500, long[:300]), "backend returned Internal Server Error: " + long[:300]},
+		{resp(300, "", "Location", "https://x/"), "backend returned Multiple Choices: redirect to https://x/ not followed; check program.backend"},
+		{resp(400, "bad"), "backend returned Bad Request: bad"},
 		{resp(500, `{"other":1}`), `backend returned Internal Server Error: {"other":1}`},
 		{resp(301, "moved", "Location", "https://x/"), "backend returned Moved Permanently: redirect to https://x/ not followed; check program.backend"},
 	} {

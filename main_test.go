@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"io"
 	"net/http"
@@ -10,7 +11,9 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 )
 
 // With QUICK_AI_RUN_MAIN set, the test binary runs as quick-ai itself, so the
@@ -111,6 +114,16 @@ fail_empty_or_eof = true
 name = "quiet"
 prompt = "p"
 fail_empty_or_eof = false
+
+[[templates]]
+name = "failonly"
+prompt = "p"
+fail_if = ["^rm "]
+
+[[templates]]
+name = "expectonly"
+prompt = "p"
+expect = ["^ok"]
 `
 
 // fixture writes a config pointing at a fake backend that replies with
@@ -224,7 +237,7 @@ func TestCLIEmptyReplies(t *testing.T) {
 
 func TestCLIListsTemplates(t *testing.T) {
 	flags, _ := fixture(t, "")
-	if r := cli(t, nil, nil, append(flags, "--list-templates")...); r.code != 0 || r.stdout != "ask,a,cmd,quiet\n" {
+	if r := cli(t, nil, nil, append(flags, "--list-templates")...); r.code != 0 || r.stdout != "ask,a,cmd,quiet,failonly,expectonly\n" {
 		t.Errorf("got %+v", r)
 	}
 }
@@ -240,7 +253,7 @@ func TestCLIErrors(t *testing.T) {
 		env  []string
 		want string
 	}{
-		{append(flags, "nope", "x"), nil, `Error: template "nope" not found (available: ask, cmd, quiet)`},
+		{append(flags, "nope", "x"), nil, `Error: template "nope" not found (available: ask, cmd, quiet, failonly, expectonly)`},
 		{append(flags, "ask"), nil, "Error: input is empty; see --help"},
 		{append(flags, "-p", "bogus = 1", "ask", "x"), nil, `Error: --parameters "bogus = 1": unknown parameter bogus`},
 		{append(cfgArgs, "--env", noKey, "ask", "x"), nil, "Error: QUICK_AI_API_KEY is not set; put it in " + noKey + " or export it"},
@@ -347,8 +360,133 @@ func TestCLIInstallsDefaultFiles(t *testing.T) {
 		t.Errorf(".env mode %v", fi.Mode())
 	}
 	if r := cli(t, nil, []string{"XDG_CONFIG_HOME=" + home}, "-q", "--list-templates"); r.code != 0 || r.stderr != "" {
-		t.Errorf("second run: %+v", r)
+		t.Errorf("second run, quiet: %+v", r)
 	}
+	if r := cli(t, nil, []string{"XDG_CONFIG_HOME=" + home}, "-v", "--list-templates"); r.code != 0 || strings.Contains(r.stderr, "Created") || strings.Contains(r.stderr, "could not update") {
+		t.Errorf("third run: %+v", r)
+	}
+}
+
+func TestCLIInstallsOnlyTheDefaultsNotGiven(t *testing.T) {
+	flags, _ := fixture(t, "")
+	home := t.TempDir()
+	dir := filepath.Join(home, "quick-ai")
+	r := cli(t, nil, []string{"XDG_CONFIG_HOME=" + home}, flags[0], flags[1], "--list-templates")
+	if r.code != 0 || r.stderr != "Created "+filepath.Join(dir, ".env")+"\n" {
+		t.Errorf("--config only: %+v", r)
+	}
+	home = t.TempDir()
+	dir = filepath.Join(home, "quick-ai")
+	r = cli(t, nil, []string{"XDG_CONFIG_HOME=" + home}, flags[2], flags[3], "--list-templates")
+	if r.code != 0 || r.stderr != "Created "+filepath.Join(dir, "config.toml")+"\n" {
+		t.Errorf("--env only: %+v", r)
+	}
+	if r := cli(t, nil, []string{"HOME="}, append(flags, "--list-templates")...); r.code != 0 {
+		t.Errorf("both given, no HOME: %+v", r)
+	}
+	if r := cli(t, nil, []string{"HOME="}, "--list-templates"); r.code != 1 || !strings.HasPrefix(r.stderr, "Error: could not determine config dir (is HOME set?): ") {
+		t.Errorf("none given, no HOME: %+v", r)
+	}
+}
+
+func TestCLISaysWhenTheSchemaCannotBeUpdated(t *testing.T) {
+	home := t.TempDir()
+	os.MkdirAll(filepath.Join(home, "quick-ai", configSchemaName), 0o755)
+	r := cli(t, nil, []string{"XDG_CONFIG_HOME=" + home}, "-v", "--list-templates")
+	if r.code != 0 || !strings.Contains(r.stderr, "could not update "+filepath.Join(home, "quick-ai", configSchemaName)+": ") {
+		t.Errorf("got %+v", r)
+	}
+}
+
+func TestCLIHoldsBackEveryCheckedReply(t *testing.T) {
+	for template, reply := range map[string]string{"failonly": "rm x", "expectonly": "no"} {
+		flags, _ := fixture(t, reply)
+		if r := cli(t, nil, nil, append(flags, template, "x")...); r.code != exitFailed || r.stdout != "" {
+			t.Errorf("%s: got %+v", template, r)
+		}
+	}
+	flags, _ := fixture(t, "ok")
+	if r := cli(t, nil, nil, append(flags, "expectonly", "x")...); r.code != 0 || r.stdout != "ok\n" {
+		t.Errorf("passing: got %+v", r)
+	}
+}
+
+// signalWriter records what it is given and closes seen once it holds want.
+type signalWriter struct {
+	mu   sync.Mutex
+	buf  strings.Builder
+	want string
+	seen chan struct{}
+}
+
+func (w *signalWriter) Write(p []byte) (int, error) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.buf.Write(p)
+	if w.want != "" && strings.Contains(w.buf.String(), w.want) {
+		close(w.seen)
+		w.want = ""
+	}
+	return len(p), nil
+}
+
+func TestAskStreamsUncheckedRepliesAsTheyArrive(t *testing.T) {
+	out := &signalWriter{want: "a", seen: make(chan struct{})}
+	streamed := false
+	c, _ := backend(t, func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/event-stream")
+		io.WriteString(w, "data: {\"choices\":[{\"delta\":{\"content\":\"a\"}}]}\n\n")
+		w.(http.Flusher).Flush()
+		select {
+		case <-out.seen:
+			streamed = true
+		case <-time.After(2 * time.Second):
+		}
+		io.WriteString(w, "data: {\"choices\":[{\"delta\":{\"content\":\"b\"}}]}\n\n")
+	})
+	q := &query{client: c, body: []byte("{}")}
+	if err := q.ask(out); err != nil || out.buf.String() != "ab\n" || !streamed {
+		t.Errorf("got %q, %v, streamed %v", out.buf.String(), err, streamed)
+	}
+}
+
+func TestCompleteEndsAStreamedReplyWithANewline(t *testing.T) {
+	c, _ := backend(t, stream("data: {\"choices\":[{\"delta\":{\"content\":\"a\"}}]}\n\n"))
+	var out strings.Builder
+	if reply, err := complete(context.Background(), c, nil, true, &out); reply != "a" || err != nil || out.String() != "a\n" {
+		t.Errorf("got %q, %v, stdout %q", reply, err, out.String())
+	}
+}
+
+func TestAppVersion(t *testing.T) {
+	if got := appVersion(); got != "dev" {
+		t.Errorf("test build: %q", got)
+	}
+	AppVersion = "1.2.3"
+	t.Cleanup(func() { AppVersion = "" })
+	if got := appVersion(); got != "1.2.3" {
+		t.Errorf("release build: %q", got)
+	}
+}
+
+func TestStdinHasData(t *testing.T) {
+	devNull, _ := os.Open(os.DevNull)
+	defer devNull.Close()
+	r, w, _ := os.Pipe()
+	defer r.Close()
+	defer w.Close()
+	regular, _ := os.Open(writeFile(t, "in", "x"))
+	closed, _ := os.Open(writeFile(t, "closed", "x"))
+	closed.Close()
+	for name, tc := range map[string]struct {
+		f    *os.File
+		want bool
+	}{"/dev/null": {devNull, false}, "pipe": {r, true}, "file": {regular, true}, "closed": {closed, false}} {
+		if got := stdinHasData(tc.f); got != tc.want {
+			t.Errorf("%s: got %v", name, got)
+		}
+	}
+	regular.Close()
 }
 
 func TestCLIVerboseLogs(t *testing.T) {

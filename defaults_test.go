@@ -42,17 +42,17 @@ func TestInstallDefaultNeverOverwrites(t *testing.T) {
 
 func TestInstallDefaultErrors(t *testing.T) {
 	file := writeFile(t, "file", "")
-	if _, err := installDefault(filepath.Join(file, "x", "y"), nil, 0o600); err == nil {
-		t.Error("parent is a file: no error")
-	}
 	dir := t.TempDir()
 	os.Chmod(dir, 0o500)
 	t.Cleanup(func() { os.Chmod(dir, 0o700) })
-	if _, err := installDefault(filepath.Join(dir, "x"), nil, 0o600); err == nil {
-		t.Error("read-only dir: no error")
-	}
-	if _, err := installDefault(filepath.Join(file, "x"), nil, 0o600); err == nil {
-		t.Error("stat through a file: no error")
+	for name, path := range map[string]string{
+		"stat through a file":         filepath.Join(file, "x", "y"),
+		"create in a read-only dir":   filepath.Join(dir, "x"),
+		"mkdir under a read-only dir": filepath.Join(dir, "sub", "x"),
+	} {
+		if created, err := installDefault(path, nil, 0o600); created || err == nil {
+			t.Errorf("%s: created %v, err %v", name, created, err)
+		}
 	}
 }
 
