@@ -135,8 +135,8 @@ func readInput(words []string, stdin *os.File) (string, error) {
 			return "", err
 		}
 		parts = append(parts, string(b))
-	} else if len(words) > 0 {
-		parts = append(parts, strings.Join(words, " "))
+	} else {
+		parts = append(parts, strings.Join(words, " ")) // empty without words, trimmed below
 	}
 
 	if stdinHasData(stdin) {

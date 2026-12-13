@@ -233,23 +233,26 @@ func appendTime(layout string) (string, error) {
 // appendEnv looks the variable up case-insensitively, preferring an exact
 // match, then the upper-case name.
 func appendEnv(name string) string {
-	key, val, ok := name, "", false
-	if val, ok = os.LookupEnv(name); !ok {
-		key = strings.ToUpper(name)
-		if val, ok = os.LookupEnv(key); !ok {
-			for _, kv := range os.Environ() {
-				k, v, _ := strings.Cut(kv, "=")
-				if strings.EqualFold(k, name) {
-					key, val, ok = k, v, true
-					break
-				}
-			}
-		}
-	}
-	if !ok || val == "" {
+	key, val := lookupEnvFold(name)
+	if val == "" {
 		return ""
 	}
 	return fmt.Sprintf("Environment variable %s: %s", key, val)
+}
+
+// lookupEnvFold returns the variable's name as set and its value.
+func lookupEnvFold(name string) (string, string) {
+	for _, key := range []string{name, strings.ToUpper(name)} {
+		if val, ok := os.LookupEnv(key); ok {
+			return key, val
+		}
+	}
+	for _, kv := range os.Environ() {
+		if k, v, _ := strings.Cut(kv, "="); strings.EqualFold(k, name) {
+			return k, v
+		}
+	}
+	return "", ""
 }
 
 var templateFuncs = template.FuncMap{"join": join}
