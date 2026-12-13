@@ -5,13 +5,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"os/signal"
 	"path/filepath"
-	"regexp"
 	"runtime/debug"
-	"slices"
 	"strings"
 
 	"github.com/joho/godotenv"
@@ -36,128 +35,154 @@ func appVersion() string {
 const apiKeyVar = "QUICK_AI_API_KEY"
 
 func main() {
-	args, err := parseCLI()
+	if err := run(os.Args[1:], os.Stdin, os.Stdout); err != nil {
+		os.Exit(report(err))
+	}
+}
+
+// exitError ends the program with code, after printing msg to stderr unless
+// it is empty. Other errors print as "Error: ..." and end it with status 1.
+type exitError struct {
+	code int
+	msg  string
+}
+
+func (e *exitError) Error() string { return e.msg }
+
+// report prints err for the user and returns the exit status it calls for.
+func report(err error) int {
+	var ee *exitError
+	if errors.As(err, &ee) {
+		if ee.msg != "" {
+			fmt.Fprintln(os.Stderr, ee.msg)
+		}
+		return ee.code
+	}
+	fmt.Fprintf(os.Stderr, "Error: %v\n", err)
+	return 1
+}
+
+func run(argv []string, stdin *os.File, stdout io.Writer) error {
+	args, err := parseCLI(argv, stdout)
 	if err != nil {
-		fatalf("%v", err)
+		return err
 	}
 	installDefaults()
 
 	cfg, err := loadConfig(string(Args.ConfigFilepath))
 	if err != nil {
-		fatalf("loading config: %v", err)
+		return fmt.Errorf("loading config: %w", err)
 	}
 	if Args.ListTemplates {
-		fmt.Println(strings.Join(cfg.templateCalls(), ","))
-		return
+		fmt.Fprintln(stdout, strings.Join(cfg.templateCalls(), ","))
+		return nil
 	}
-	name, words := args[0], args[1:]
-	if err := godotenv.Load(string(Args.EnvFilepath)); err != nil {
-		if !Args.defaultEnv || !errors.Is(err, fs.ErrNotExist) {
-			fatalf("loading env file: %v", err)
-		}
+	if err := loadEnv(); err != nil {
+		return err
 	}
+	q, err := prepare(cfg, args[0], args[1:], stdin)
+	if err != nil {
+		return err
+	}
+	return q.ask(stdout)
+}
 
+// loadEnv loads the env file. Only the default one may be missing.
+func loadEnv() error {
+	err := godotenv.Load(string(Args.EnvFilepath))
+	if err == nil || Args.defaultEnv && errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	return fmt.Errorf("loading env file: %w", err)
+}
+
+// query is a request ready to send, with the checks its reply must pass.
+type query struct {
+	client *chatClient
+	body   []byte
+	checks replyChecks
+}
+
+// prepare builds the request for template name. The steps run in this order
+// so that the first problem the user meets is the one they'd expect.
+func prepare(cfg *Config, name string, words []string, stdin *os.File) (*query, error) {
 	tmpl, err := cfg.findTemplate(name)
 	if err != nil {
-		fatalf("%v", err)
+		return nil, err
 	}
 	system, err := cfg.systemPrompt(tmpl)
 	if err != nil {
-		fatalf("%v", err)
+		return nil, err
 	}
-	failRes, err := tmpl.failPatterns()
+	checks, err := tmpl.replyChecks()
 	if err != nil {
-		fatalf("%v", err)
-	}
-	expectRes, err := tmpl.expectPatterns()
-	if err != nil {
-		fatalf("%v", err)
+		return nil, err
 	}
 	cliParams, err := parseParameters(Args.Parameters)
 	if err != nil {
-		fatalf("%v", err)
+		return nil, err
 	}
-	input, err := readInput(words)
+	input, err := readInput(words, stdin)
 	if err != nil {
-		fatalf("%v", err)
+		return nil, err
 	}
-
-	key := Secret(os.Getenv(apiKeyVar))
-	if key == "" {
-		fatalf("%s is not set; put it in %s or export it", apiKeyVar, Args.EnvFilepath)
-	}
-	model := cmp.Or(Args.ModelName, tmpl.Model, cfg.Program.Model)
-	if model == "" {
-		fatalf("no model: set program.model in config or pass --model")
-	}
-	if cfg.Program.Backend == "" {
-		fatalf("program.backend is not set in config")
-	}
-	client, err := newChatClient(cfg.Program.Backend, key)
+	client, model, err := connect(cfg, tmpl)
 	if err != nil {
-		fatalf("%v", err)
+		return nil, err
 	}
 	params := cfg.Program.Parameters.merge(tmpl.Parameters).merge(cliParams)
 	body, err := requestBody(model, system, input, params)
 	if err != nil {
-		fatalf("template %q: %v", tmpl.Name, err)
+		return nil, fmt.Errorf("template %q: %w", tmpl.Name, err)
 	}
 
 	infof("Backend: %s", client.endpoint)
 	infof("Model: %s", model)
 	logf(2, "--- system ---\n%s\n--- user ---\n%s\n---", system, input)
+	return &query{client: client, body: body, checks: checks}, nil
+}
 
+// connect picks the model and makes a client for the configured backend.
+func connect(cfg *Config, tmpl *Template) (*chatClient, string, error) {
+	key := Secret(os.Getenv(apiKeyVar))
+	if key == "" {
+		return nil, "", fmt.Errorf("%s is not set; put it in %s or export it", apiKeyVar, Args.EnvFilepath)
+	}
+	model := cmp.Or(Args.ModelName, tmpl.Model, cfg.Program.Model)
+	if model == "" {
+		return nil, "", errors.New("no model: set program.model in config or pass --model")
+	}
+	if cfg.Program.Backend == "" {
+		return nil, "", errors.New("program.backend is not set in config")
+	}
+	client, err := newChatClient(cfg.Program.Backend, key)
+	return client, model, err
+}
+
+// ask sends the query and writes the reply to stdout once it passes the checks.
+func (q *query) ask(stdout io.Writer) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
 
-	// With fail_if or expect set, hold the reply back until it has been
-	// checked, so a failed reply never reaches stdout (e.g. `quick-ai cmd ... | sh`).
-	live := len(failRes) == 0 && len(expectRes) == 0
-	reply, err := complete(ctx, client, body, live)
+	live := q.checks.live()
+	reply, err := complete(ctx, q.client, q.body, live, stdout)
 	stop()
 	if err != nil {
-		fatalf("%v", err)
+		return err
 	}
-
-	if strings.TrimSpace(reply) == "" {
-		switch {
-		case tmpl.FailEmptyOrEOF == nil:
-			warnf("the model returned an empty response")
-		case *tmpl.FailEmptyOrEOF:
-			failResponse(reply, "the model returned an empty response")
-		}
-	}
-	for i, re := range failRes {
-		if re.MatchString(reply) {
-			failResponse(reply, "response matched fail_if %q", tmpl.FailIf[i])
-		}
-	}
-	if len(expectRes) > 0 && !slices.ContainsFunc(expectRes, func(re *regexp.Regexp) bool {
-		return re.MatchString(reply)
-	}) {
-		failResponse(reply, "response didn't match anything in expect")
+	if err := q.checks.verify(reply); err != nil {
+		return err
 	}
 	if !live {
-		writeReply(reply)
+		writeReply(stdout, reply)
 	}
+	return nil
 }
 
-// exitFailed is the exit status when the response trips a fail condition, so
-// scripts can tell it apart from other errors (status 1).
-const exitFailed = 3
-
-func failResponse(reply, format string, a ...any) {
-	fmt.Fprintf(os.Stderr, "Failed: "+format+"\n", a...)
-	if s := strings.TrimSpace(reply); s != "" && !Args.Quiet {
-		fmt.Fprintln(os.Stderr, s)
-	}
-	os.Exit(exitFailed)
-}
-
-func writeReply(s string) {
-	os.Stdout.WriteString(s)
+func writeReply(w io.Writer, s string) {
+	io.WriteString(w, s)
 	if s != "" && !strings.HasSuffix(s, "\n") {
-		os.Stdout.WriteString("\n")
+		io.WriteString(w, "\n")
 	}
 }
 
@@ -197,16 +222,16 @@ func installDefaults() {
 
 // complete streams the model's reply and returns it in full. With live set,
 // the reply is also written to stdout as it arrives.
-func complete(ctx context.Context, client *chatClient, body []byte, live bool) (string, error) {
+func complete(ctx context.Context, client *chatClient, body []byte, live bool, stdout io.Writer) (string, error) {
 	var sb strings.Builder
 	err := client.complete(ctx, body, func(s string) {
 		sb.WriteString(s)
 		if live {
-			os.Stdout.WriteString(s)
+			io.WriteString(stdout, s)
 		}
 	})
 	if live && sb.Len() > 0 && !strings.HasSuffix(sb.String(), "\n") {
-		os.Stdout.WriteString("\n")
+		io.WriteString(stdout, "\n")
 	}
 	return sb.String(), err
 }

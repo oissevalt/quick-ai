@@ -38,58 +38,26 @@ var Args CommandlineArguments
 // parseCLI parses the command line into Args and returns the positional
 // arguments: the template name followed by the input words. Options may
 // appear anywhere; words after `--` are never taken as options.
-func parseCLI() ([]string, error) {
+func parseCLI(argv []string, stdout io.Writer) ([]string, error) {
+	Args = CommandlineArguments{}
 	p := flags.NewParser(&Args, flags.Default)
 	p.Usage = "[OPTIONS] TEMPLATE [INPUT...]\n\n" +
 		"A lightweight terminal AI tool for quick questions. Input is taken from INPUT, " +
 		"or from --input, plus anything piped to stdin.\nQuote INPUT, or put it after --, " +
 		"if it contains words starting with a dash."
-	rest, err := p.Parse()
+	rest, err := p.ParseArgs(argv)
 	if err != nil {
-		var ferr *flags.Error
-		if errors.As(err, &ferr) && ferr.Type == flags.ErrHelp {
-			os.Exit(0)
-		}
-		os.Exit(2) // go-flags has already printed the error
+		return nil, flagsExit(err)
 	}
-
-	if n := len(Args.Verbose); n > maxVerbosity {
-		fmt.Fprintf(os.Stderr, "Error: -v can be given at most %d times, got %d\n", maxVerbosity, n)
-		os.Exit(2)
-	} else if !Args.Quiet {
-		Args.verbosity = n
+	if err := applyInfoFlags(stdout); err != nil {
+		return nil, err
 	}
-
-	if Args.Version {
-		fmt.Println("quick-ai " + appVersion())
-		os.Exit(0)
+	if err := resolveDefaultPaths(); err != nil {
+		return nil, err
 	}
-
-	if Args.DefaultConfig {
-		if _, err := os.Stdout.Write(defaultConfig); err != nil {
-			fatalf("%v", err)
-		}
-		os.Exit(0)
-	}
-
-	if Args.EnvFilepath == "" || Args.ConfigFilepath == "" {
-		dir, err := configDir()
-		if err != nil {
-			return nil, fmt.Errorf("could not determine config dir (is HOME set?): %w", err)
-		}
-		if Args.EnvFilepath == "" {
-			Args.EnvFilepath = flags.Filename(filepath.Join(dir, ".env"))
-			Args.defaultEnv = true
-		}
-		if Args.ConfigFilepath == "" {
-			Args.ConfigFilepath = flags.Filename(filepath.Join(dir, "config.toml"))
-			Args.defaultConfig = true
-		}
-	}
-
 	if len(rest) == 0 && !Args.ListTemplates {
 		p.WriteHelp(os.Stderr)
-		os.Exit(2)
+		return nil, &exitError{code: 2}
 	}
 
 	if wd, err := os.Getwd(); err == nil {
@@ -100,9 +68,63 @@ func parseCLI() ([]string, error) {
 	return rest, nil
 }
 
+// flagsExit turns a go-flags error, which go-flags has already printed, into
+// the exit status: 0 for --help, 2 for a usage error.
+func flagsExit(err error) error {
+	var ferr *flags.Error
+	if errors.As(err, &ferr) && ferr.Type == flags.ErrHelp {
+		return &exitError{code: 0}
+	}
+	return &exitError{code: 2}
+}
+
+// applyInfoFlags sets the verbosity, and handles the options that print
+// something and exit.
+func applyInfoFlags(stdout io.Writer) error {
+	n := len(Args.Verbose)
+	if n > maxVerbosity {
+		return &exitError{code: 2, msg: fmt.Sprintf("Error: -v can be given at most %d times, got %d", maxVerbosity, n)}
+	}
+	if !Args.Quiet {
+		Args.verbosity = n
+	}
+	if Args.Version {
+		fmt.Fprintln(stdout, "quick-ai "+appVersion())
+		return &exitError{code: 0}
+	}
+	if Args.DefaultConfig {
+		if _, err := stdout.Write(defaultConfig); err != nil {
+			return err
+		}
+		return &exitError{code: 0}
+	}
+	return nil
+}
+
+// resolveDefaultPaths fills in the env and config paths not given on the
+// command line, and marks them as defaults that may be installed.
+func resolveDefaultPaths() error {
+	if Args.EnvFilepath != "" && Args.ConfigFilepath != "" {
+		return nil
+	}
+	dir, err := configDir()
+	if err != nil {
+		return fmt.Errorf("could not determine config dir (is HOME set?): %w", err)
+	}
+	if Args.EnvFilepath == "" {
+		Args.EnvFilepath = flags.Filename(filepath.Join(dir, ".env"))
+		Args.defaultEnv = true
+	}
+	if Args.ConfigFilepath == "" {
+		Args.ConfigFilepath = flags.Filename(filepath.Join(dir, "config.toml"))
+		Args.defaultConfig = true
+	}
+	return nil
+}
+
 // readInput gathers the user message: the positional words or the --input
 // file, followed by whatever is piped or redirected into stdin.
-func readInput(words []string) (string, error) {
+func readInput(words []string, stdin *os.File) (string, error) {
 	var parts []string
 	if Args.InputFilepath != "" {
 		if len(words) > 0 {
@@ -117,8 +139,8 @@ func readInput(words []string) (string, error) {
 		parts = append(parts, strings.Join(words, " "))
 	}
 
-	if stdinHasData() {
-		b, err := io.ReadAll(os.Stdin)
+	if stdinHasData(stdin) {
+		b, err := io.ReadAll(stdin)
 		if err != nil {
 			return "", fmt.Errorf("reading stdin: %w", err)
 		}
@@ -134,8 +156,8 @@ func readInput(words []string) (string, error) {
 
 // stdinHasData reports whether stdin is a pipe or a redirected file, as
 // opposed to a terminal or /dev/null.
-func stdinHasData() bool {
-	fi, err := os.Stdin.Stat()
+func stdinHasData(stdin *os.File) bool {
+	fi, err := stdin.Stat()
 	if err != nil {
 		return false
 	}
@@ -156,9 +178,4 @@ func warnf(format string, a ...any) {
 	if !Args.Quiet {
 		fmt.Fprintf(os.Stderr, "Warning: "+format+"\n", a...)
 	}
-}
-
-func fatalf(format string, a ...any) {
-	fmt.Fprintf(os.Stderr, "Error: "+format+"\n", a...)
-	os.Exit(1)
 }

@@ -28,23 +28,65 @@ type result struct {
 	code           int
 }
 
-// cli runs quick-ai with args. stdin is nil for a terminal-like empty stdin.
+// cli runs quick-ai in-process with args and env, isolated from the user's
+// own config and key. stdin is nil for an empty, terminal-like stdin.
 func cli(t *testing.T, stdin io.Reader, env []string, args ...string) result {
 	t.Helper()
-	cmd := exec.Command(os.Args[0], args...)
-	cmd.Env = append([]string{"QUICK_AI_RUN_MAIN=1", "HOME=" + t.TempDir(), "XDG_CONFIG_HOME="}, env...)
-	cmd.Stdin = stdin
-	var out, errb bytes.Buffer
-	cmd.Stdout, cmd.Stderr = &out, &errb
-	err := cmd.Run()
-	code := 0
-	var ee *exec.ExitError
-	if errors.As(err, &ee) {
-		code = ee.ExitCode()
-	} else if err != nil {
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("XDG_CONFIG_HOME", "")
+	t.Setenv(apiKeyVar, "")
+	os.Unsetenv(apiKeyVar)
+	for _, kv := range env {
+		k, v, _ := strings.Cut(kv, "=")
+		t.Setenv(k, v)
+	}
+	in, err := os.Open(os.DevNull)
+	if stdin != nil {
+		b, _ := io.ReadAll(stdin)
+		in, err = os.Open(writeFile(t, "stdin", string(b)))
+	}
+	if err != nil {
 		t.Fatal(err)
 	}
-	return result{out.String(), errb.String(), code}
+	defer in.Close()
+	var r result
+	r.stdout, r.stderr = captureOutput(t, func() {
+		if err := run(args, in, os.Stdout); err != nil {
+			r.code = report(err)
+		}
+	})
+	return r
+}
+
+// TestMainExitStatus runs the real binary, as cli can't check os.Exit.
+func TestMainExitStatus(t *testing.T) {
+	flags, _ := fixture(t, "rm x")
+	for _, tc := range []struct {
+		args []string
+		code int
+	}{
+		{append(flags, "ask", "x"), 0},
+		{append(flags, "nope", "x"), 1},
+		{[]string{"--bogus"}, 2},
+		{append(flags, "cmd", "x"), exitFailed},
+	} {
+		cmd := exec.Command(os.Args[0], tc.args...)
+		cmd.Env = []string{"QUICK_AI_RUN_MAIN=1", "HOME=" + t.TempDir()}
+		var stdout bytes.Buffer
+		cmd.Stdout = &stdout
+		err := cmd.Run()
+		code := 0
+		var ee *exec.ExitError
+		if errors.As(err, &ee) {
+			code = ee.ExitCode()
+		}
+		if code != tc.code {
+			t.Errorf("%v: exit status %d, want %d (%v)", tc.args, code, tc.code, err)
+		}
+		if tc.code == 0 && stdout.String() != "rm x\n" {
+			t.Errorf("stdout %q", stdout.String())
+		}
+	}
 }
 
 const testConfig = `
