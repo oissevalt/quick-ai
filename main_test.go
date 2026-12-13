@@ -363,3 +363,19 @@ func TestCLIVerboseLogs(t *testing.T) {
 		t.Errorf("-q should cancel -v: %q", r.stderr)
 	}
 }
+
+func TestCLIReadsInputFiles(t *testing.T) {
+	flags, bodies := fixture(t, "ok")
+	in := writeFile(t, "in.txt", "from file")
+	r := cli(t, strings.NewReader("and stdin"), nil, append(flags, "-i", in, "ask")...)
+	if r.code != 0 || !strings.Contains((*bodies)[0], `"content":"from file\n\nand stdin"`) {
+		t.Errorf("got %+v, body %s", r, (*bodies)[0])
+	}
+	if r := cli(t, nil, nil, append(flags, "-i", in, "ask", "words")...); r.code != 1 || r.stderr != "Error: positional input cannot be combined with --input\n" {
+		t.Errorf("both: %+v", r)
+	}
+	missing := filepath.Join(t.TempDir(), "missing.txt")
+	if r := cli(t, nil, nil, append(flags, "-i", missing, "ask")...); r.code != 1 || r.stderr != "Error: open "+missing+": no such file or directory\n" {
+		t.Errorf("missing: %+v", r)
+	}
+}
