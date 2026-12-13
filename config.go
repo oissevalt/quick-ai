@@ -139,22 +139,11 @@ func (c *Config) systemPrompt(t *Template) (string, error) {
 	parts := []string{strings.TrimSpace(t.Prompt)}
 	for _, entry := range t.Append {
 		kind, arg, _ := strings.Cut(entry, ":")
-		var s string
-		var err error
-		switch kind {
-		case "uname":
-			s, err = appendUname(arg)
-		case "env":
-			s = appendEnv(arg)
-		case "time":
-			s, err = appendTime(arg)
-		case "os":
-			s, err = appendOS(arg)
-		case "context":
-			s, err = c.renderContext(arg)
-		default:
+		resolve, ok := appendKinds[kind]
+		if !ok {
 			return "", fmt.Errorf("template %q, append %q: unknown kind %q", t.Name, entry, kind)
 		}
+		s, err := resolve(c, arg)
 		// A failed entry is skipped with a warning rather than fatal, so a
 		// broken append never blocks the request.
 		if err != nil {
@@ -168,6 +157,16 @@ func (c *Config) systemPrompt(t *Template) (string, error) {
 		parts = append(parts, s)
 	}
 	return strings.Join(parts, "\n\n"), nil
+}
+
+// appendKinds resolves each kind of `append` entry from the text after its
+// colon, such as "s" in "uname:s".
+var appendKinds = map[string]func(c *Config, arg string) (string, error){
+	"uname":   func(_ *Config, arg string) (string, error) { return appendUname(arg) },
+	"env":     func(_ *Config, arg string) (string, error) { return appendEnv(arg), nil },
+	"time":    func(_ *Config, arg string) (string, error) { return appendTime(arg) },
+	"os":      func(_ *Config, arg string) (string, error) { return appendOS(arg) },
+	"context": (*Config).renderContext,
 }
 
 func appendUname(opts string) (string, error) {
